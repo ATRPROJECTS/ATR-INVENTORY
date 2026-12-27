@@ -1,0 +1,516 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Shared Primitives ----------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isPortal() {
+      return isSignedIn() && request.auth.uid == '2DMC3hbHoHggoaAiQTobhXsakBF2';
+    }
+
+    function userProfilePath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function hasUserProfile() {
+      return isSignedIn() && (isPortal() || exists(userProfilePath(request.auth.uid)));
+    }
+
+    function userProfileData() {
+      return get(userProfilePath(request.auth.uid)).data;
+    }
+
+    function hasActiveProfile() {
+      return isPortal() || (hasUserProfile() && userProfileData().active == true);
+    }
+
+    function isAdmin() {
+      return isPortal() || (hasActiveProfile() && userProfileData().roleId == 'admin');
+    }
+
+    function isSales() {
+      return hasActiveProfile() && userProfileData().roleId == 'sales';
+    }
+
+    function isStoreKeeper() {
+      return hasActiveProfile() && userProfileData().roleId == 'store_keeper';
+    }
+
+    function isValidDateStr(val) {
+      return val is string && val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    // ---------- Validation Blueprints ----------
+    function isValidShopSettings(data) {
+      return data.keys().hasAll(['shopName', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly([
+          'shopName', 'tagline', 'address', 'phone', 'gstin',
+          'seededDefaultCatalog', 'updatedAt', 'updatedBy'
+        ])
+        && data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 100
+        && isValidOptionalString(data, 'tagline', 140)
+        && isValidOptionalString(data, 'address', 240)
+        && isValidOptionalString(data, 'phone', 40)
+        && isValidOptionalString(data, 'gstin', 30)
+        && (!('seededDefaultCatalog' in data) || data.seededDefaultCatalog is bool)
+        && data.updatedAt is timestamp
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 64;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['username', 'displayName', 'email', 'roleId', 'active', 'createdAt', 'createdBy', 'updatedAt'])
+        && data.keys().hasOnly(['username', 'displayName', 'email', 'roleId', 'active', 'createdAt', 'createdBy', 'updatedAt'])
+        && data.username is string && data.username.size() >= 2 && data.username.size() <= 40 && data.username.matches('^[a-z0-9._-]+$')
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.email is string && data.email.size() >= 16 && data.email.size() <= 100 && data.email == data.username + '@tileshop.local'
+        && data.roleId in ['admin', 'sales', 'store_keeper']
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStaffAccount(data) {
+      return data.keys().hasAll(['username', 'displayName', 'roleId', 'passwordHash', 'active', 'createdAt', 'createdBy', 'updatedAt'])
+        && data.keys().hasOnly(['username', 'displayName', 'roleId', 'passwordHash', 'active', 'createdAt', 'createdBy', 'updatedAt'])
+        && data.username is string && data.username.size() >= 2 && data.username.size() <= 40 && data.username.matches('^[a-z0-9._-]+$')
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.roleId in ['admin', 'sales', 'store_keeper']
+        && data.passwordHash is string && data.passwordHash.size() >= 20 && data.passwordHash.size() <= 256
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll(['sku_name', 'category', 'size_spec', 'unit', 'default_rate', 'current_stock', 'updatedAt', 'updatedBy'])
+        && data.keys().hasOnly(['sku_name', 'category', 'size_spec', 'unit', 'default_rate', 'current_stock', 'updatedAt', 'updatedBy'])
+        && data.sku_name is string && data.sku_name.size() >= 1 && data.sku_name.size() <= 140
+        && data.category in ['Tiles', 'Pipes', 'Fittings']
+        && data.size_spec is string && data.size_spec.size() >= 1 && data.size_spec.size() <= 100
+        && data.unit in ['Box', 'Length', 'Pc']
+        && data.default_rate is number && data.default_rate >= 0 && data.default_rate <= 10000000
+        && data.current_stock is number && data.current_stock >= -1000000 && data.current_stock <= 10000000
+        && data.updatedAt is timestamp
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 64;
+    }
+
+    function isValidPurchase(data) {
+      return data.keys().hasAll([
+          'purchase_no', 'date', 'supplier', 'product_id', 'sku_name',
+          'unit', 'qty_added', 'unit_cost', 'entered_by', 'uid', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'purchase_no', 'date', 'supplier', 'product_id', 'sku_name',
+          'unit', 'qty_added', 'unit_cost', 'entered_by', 'uid', 'createdAt'
+        ])
+        && data.purchase_no is string && data.purchase_no.size() >= 1 && data.purchase_no.size() <= 40
+        && isValidDateStr(data.date)
+        && data.supplier is string && data.supplier.size() >= 1 && data.supplier.size() <= 120
+        && isValidId(data.product_id)
+        && data.sku_name is string && data.sku_name.size() >= 1 && data.sku_name.size() <= 140
+        && data.unit in ['Box', 'Length', 'Pc']
+        && data.qty_added is number && data.qty_added > 0 && data.qty_added <= 10000000
+        && data.unit_cost is number && data.unit_cost >= 0 && data.unit_cost <= 10000000
+        && data.entered_by is string && data.entered_by.size() >= 1 && data.entered_by.size() <= 80
+        && data.uid == request.auth.uid
+        && data.createdAt == request.time;
+    }
+
+    function isValidSaleLineItem(item) {
+      return item is map
+        && item.keys().hasAll(['product_id', 'sku_name', 'size_spec', 'unit', 'qty_sold', 'unit_price', 'line_total'])
+        && item.keys().hasOnly(['product_id', 'sku_name', 'size_spec', 'unit', 'qty_sold', 'unit_price', 'line_total'])
+        && isValidId(item.product_id)
+        && item.sku_name is string && item.sku_name.size() >= 1 && item.sku_name.size() <= 140
+        && item.size_spec is string && item.size_spec.size() >= 1 && item.size_spec.size() <= 100
+        && item.unit in ['Box', 'Length', 'Pc']
+        && item.qty_sold is number && item.qty_sold > 0 && item.qty_sold <= 1000000
+        && item.unit_price is number && item.unit_price >= 0 && item.unit_price <= 10000000
+        && item.line_total is number && item.line_total >= 0 && item.line_total <= 1000000000;
+    }
+
+    function isValidSale(data) {
+      return data.keys().hasAll([
+          'invoice_no', 'date', 'customer_name', 'customer_phone', 'customer_type',
+          'sales_person', 'items', 'subtotal', 'advance_cash', 'advance_upi',
+          'advance_bank', 'advance_paid', 'balance_due', 'payment_status',
+          'uid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'invoice_no', 'date', 'customer_name', 'customer_phone', 'customer_type',
+          'sales_person', 'items', 'subtotal', 'advance_cash', 'advance_upi',
+          'advance_bank', 'advance_paid', 'balance_due', 'payment_status',
+          'uid', 'createdAt', 'updatedAt'
+        ])
+        && data.invoice_no is string && data.invoice_no.size() >= 1 && data.invoice_no.size() <= 40
+        && isValidDateStr(data.date)
+        && data.customer_name is string && data.customer_name.size() >= 1 && data.customer_name.size() <= 120
+        && data.customer_phone is string && data.customer_phone.size() <= 30
+        && data.customer_type in ['New Customer', 'Existing Customer', 'Wholesale']
+        && data.sales_person is string && data.sales_person.size() >= 1 && data.sales_person.size() <= 80
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 50
+        && isValidSaleLineItem(data.items[0]) && isValidSaleLineItem(data.items[data.items.size() - 1])
+        && data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 1000000000
+        && data.advance_cash is number && data.advance_cash >= 0 && data.advance_cash <= 1000000000
+        && data.advance_upi is number && data.advance_upi >= 0 && data.advance_upi <= 1000000000
+        && data.advance_bank is number && data.advance_bank >= 0 && data.advance_bank <= 1000000000
+        && data.advance_paid is number && data.advance_paid >= 0 && data.advance_paid <= data.subtotal + 0.05
+        && data.balance_due is number && data.balance_due >= 0 && data.balance_due <= data.subtotal + 0.05
+        && data.payment_status in ['Paid', 'Partial', 'Due']
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReturnLineItem(item) {
+      return item is map
+        && item.keys().hasAll(['product_id', 'sku_name', 'qty_returned', 'unit_price', 'line_total'])
+        && item.keys().hasOnly(['product_id', 'sku_name', 'qty_returned', 'unit_price', 'line_total'])
+        && isValidId(item.product_id)
+        && item.sku_name is string && item.sku_name.size() >= 1 && item.sku_name.size() <= 140
+        && item.qty_returned is number && item.qty_returned > 0 && item.qty_returned <= 1000000
+        && item.unit_price is number && item.unit_price >= 0 && item.unit_price <= 10000000
+        && item.line_total is number && item.line_total >= 0 && item.line_total <= 1000000000;
+    }
+
+    function isValidReturnRecord(data) {
+      return data.keys().hasAll([
+          'return_no', 'date', 'sale_id', 'invoice_no', 'customer_name',
+          'items', 'return_value', 'refund_cash', 'refund_upi', 'refund_bank',
+          'refund_total', 'reason', 'created_by', 'uid', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'return_no', 'date', 'sale_id', 'invoice_no', 'customer_name',
+          'items', 'return_value', 'refund_cash', 'refund_upi', 'refund_bank',
+          'refund_total', 'reason', 'created_by', 'uid', 'createdAt'
+        ])
+        && data.return_no is string && data.return_no.size() >= 1 && data.return_no.size() <= 40
+        && isValidDateStr(data.date)
+        && isValidId(data.sale_id)
+        && data.invoice_no is string && data.invoice_no.size() >= 1 && data.invoice_no.size() <= 40
+        && data.customer_name is string && data.customer_name.size() >= 1 && data.customer_name.size() <= 120
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 50
+        && isValidReturnLineItem(data.items[0]) && isValidReturnLineItem(data.items[data.items.size() - 1])
+        && data.return_value is number && data.return_value >= 0 && data.return_value <= 1000000000
+        && data.refund_cash is number && data.refund_cash >= 0 && data.refund_cash <= 1000000000
+        && data.refund_upi is number && data.refund_upi >= 0 && data.refund_upi <= 1000000000
+        && data.refund_bank is number && data.refund_bank >= 0 && data.refund_bank <= 1000000000
+        && data.refund_total is number && data.refund_total >= 0 && data.refund_total <= data.return_value + 0.05
+        && data.reason is string && data.reason.size() <= 300
+        && data.created_by is string && data.created_by.size() >= 1 && data.created_by.size() <= 80
+        && data.uid == request.auth.uid
+        && data.createdAt == request.time;
+    }
+
+    function isValidQuotation(data) {
+      return data.keys().hasAll([
+          'quotation_no', 'date', 'customer_name', 'customer_phone', 'customer_type',
+          'sales_person', 'items', 'subtotal', 'status', 'created_by', 'updated_by',
+          'uid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'quotation_no', 'date', 'customer_name', 'customer_phone', 'customer_type',
+          'sales_person', 'items', 'subtotal', 'notes', 'status',
+          'converted_sale_id', 'converted_invoice_no',
+          'created_by', 'updated_by', 'uid', 'createdAt', 'updatedAt'
+        ])
+        && data.quotation_no is string && data.quotation_no.size() >= 1 && data.quotation_no.size() <= 40
+        && isValidDateStr(data.date)
+        && data.customer_name is string && data.customer_name.size() >= 1 && data.customer_name.size() <= 120
+        && data.customer_phone is string && data.customer_phone.size() <= 30
+        && data.customer_type in ['New Customer', 'Existing Customer', 'Wholesale']
+        && data.sales_person is string && data.sales_person.size() >= 1 && data.sales_person.size() <= 80
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 50
+        && isValidSaleLineItem(data.items[0]) && isValidSaleLineItem(data.items[data.items.size() - 1])
+        && data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 1000000000
+        && isValidOptionalString(data, 'notes', 300)
+        && data.status in ['Open', 'Converted']
+        && (!('converted_sale_id' in data) || isValidId(data.converted_sale_id))
+        && isValidOptionalString(data, 'converted_invoice_no', 40)
+        && data.created_by is string && data.created_by.size() >= 1 && data.created_by.size() <= 80
+        && data.updated_by is string && data.updated_by.size() >= 1 && data.updated_by.size() <= 80
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProductRequest(data) {
+      return data.keys().hasAll([
+          'sku_name', 'category', 'size_spec', 'unit', 'default_rate', 'current_stock',
+          'status', 'requested_by', 'requested_by_username', 'uid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'sku_name', 'category', 'size_spec', 'unit', 'default_rate', 'current_stock',
+          'status', 'requested_by', 'requested_by_username', 'uid',
+          'approved_product_id', 'admin_note', 'reviewed_by',
+          'createdAt', 'updatedAt', 'reviewedAt'
+        ])
+        && data.sku_name is string && data.sku_name.size() >= 1 && data.sku_name.size() <= 140
+        && data.category in ['Tiles', 'Pipes', 'Fittings']
+        && data.size_spec is string && data.size_spec.size() >= 1 && data.size_spec.size() <= 100
+        && data.unit in ['Box', 'Length', 'Pc']
+        && data.default_rate is number && data.default_rate >= 0 && data.default_rate <= 10000000
+        && data.current_stock is number && data.current_stock >= 0 && data.current_stock <= 10000000
+        && data.status in ['Pending', 'Approved', 'Rejected']
+        && data.requested_by is string && data.requested_by.size() >= 1 && data.requested_by.size() <= 80
+        && data.requested_by_username is string && data.requested_by_username.size() >= 1 && data.requested_by_username.size() <= 64
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && (!('approved_product_id' in data) || isValidId(data.approved_product_id))
+        && isValidOptionalString(data, 'admin_note', 300)
+        && isValidOptionalString(data, 'reviewed_by', 80)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('reviewedAt' in data) || data.reviewedAt is timestamp);
+    }
+
+    // ---------- Settings ----------
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && hasActiveProfile();
+      allow list: if false;
+      allow create: if isValidId(settingId)
+        && isValidShopSettings(incoming())
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidId(settingId)
+        && isValidShopSettings(incoming())
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'shopName', 'tagline', 'address', 'phone', 'gstin',
+          'seededDefaultCatalog', 'updatedAt', 'updatedBy'
+        ]);
+      allow delete: if false;
+    }
+
+    // ---------- Users (PII Isolated: visible to owner or Admin) ----------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidId(userId)
+        && isValidUserProfile(incoming())
+        && isAdmin()
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().email == existing().email
+        && incoming().username == existing().username
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'roleId', 'active', 'updatedAt'])
+        && !(userId == request.auth.uid && (incoming().roleId != 'admin' || incoming().active == false));
+      allow delete: if false;
+    }
+
+    // ---------- Database-Only Staff Accounts (Admin-managed) ----------
+    match /staff/{staffId} {
+      allow get: if isValidId(staffId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(staffId)
+        && isValidStaffAccount(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidId(staffId)
+        && isValidStaffAccount(incoming())
+        && isAdmin()
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().username == existing().username
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'roleId', 'active', 'passwordHash', 'updatedAt']);
+      allow delete: if isValidId(staffId) && isAdmin();
+    }
+
+    // ---------- Products Catalog ----------
+    match /products/{productId} {
+      allow get: if isValidId(productId) && hasActiveProfile();
+      allow list: if hasActiveProfile();
+      allow create: if isValidId(productId)
+        && isValidProduct(incoming())
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidId(productId)
+        && isValidProduct(incoming())
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            (isSales() || isStoreKeeper())
+            && incoming().diff(existing()).affectedKeys().hasOnly(['current_stock', 'updatedAt', 'updatedBy'])
+          )
+        );
+      allow delete: if isValidId(productId) && isAdmin();
+    }
+
+    // ---------- Incoming Purchases Ledger ----------
+    match /purchases/{purchaseId} {
+      allow get: if isValidId(purchaseId) && (isAdmin() || isStoreKeeper());
+      allow list: if isAdmin() || isStoreKeeper();
+      allow create: if isValidId(purchaseId)
+        && isValidPurchase(incoming())
+        && (isAdmin() || isStoreKeeper());
+      allow update: if false;
+      allow delete: if isValidId(purchaseId) && isAdmin();
+    }
+
+    // ---------- Sales Invoices ----------
+    match /sales/{saleId} {
+      allow get: if isValidId(saleId) && (isAdmin() || isSales());
+      allow list: if isAdmin() || isSales();
+      allow create: if isValidId(saleId)
+        && isValidSale(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isAdmin() || isSales());
+      allow update: if isValidId(saleId)
+        && isValidSale(incoming())
+        && incoming().invoice_no == existing().invoice_no
+        && incoming().date == existing().date
+        && incoming().customer_name == existing().customer_name
+        && incoming().customer_phone == existing().customer_phone
+        && incoming().customer_type == existing().customer_type
+        && incoming().sales_person == existing().sales_person
+        && incoming().items == existing().items
+        && incoming().subtotal == existing().subtotal
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'advance_cash', 'advance_upi', 'advance_bank', 'advance_paid',
+          'balance_due', 'payment_status', 'updatedAt'
+        ])
+        && (isAdmin() || isSales());
+      allow delete: if isValidId(saleId) && isAdmin();
+    }
+
+    // ---------- Returns & Same-Mode Refunds ----------
+    match /returns/{returnId} {
+      allow get: if isValidId(returnId) && (isAdmin() || isSales());
+      allow list: if isAdmin() || isSales();
+      allow create: if isValidId(returnId)
+        && isValidReturnRecord(incoming())
+        && (isAdmin() || isSales());
+      allow update: if false;
+      allow delete: if isValidId(returnId) && isAdmin();
+    }
+
+    // ---------- Product Quotations ----------
+    match /quotations/{quotationId} {
+      allow get: if isValidId(quotationId) && (isAdmin() || isSales());
+      allow list: if isAdmin() || isSales();
+      allow create: if isValidId(quotationId)
+        && isValidQuotation(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().status == 'Open'
+        && (isAdmin() || isSales());
+      allow update: if isValidId(quotationId)
+        && isValidQuotation(incoming())
+        && (isAdmin() || isSales())
+        && incoming().quotation_no == existing().quotation_no
+        && incoming().created_by == existing().created_by
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'date', 'customer_name', 'customer_phone', 'customer_type',
+              'sales_person', 'items', 'subtotal', 'notes', 'updated_by', 'updatedAt'
+            ])
+          )
+          || (
+            incoming().status == 'Converted'
+            && 'converted_sale_id' in incoming()
+            && isValidId(incoming().converted_sale_id)
+            && 'converted_invoice_no' in incoming()
+            && incoming().converted_invoice_no is string
+            && incoming().converted_invoice_no.size() >= 1
+            && incoming().converted_invoice_no.size() <= 40
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'converted_sale_id', 'converted_invoice_no', 'updated_by', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(quotationId) && (isAdmin() || isSales());
+    }
+
+    // ---------- Storekeeper New Product Approval Requests ----------
+    match /product_requests/{requestId} {
+      allow get: if isValidId(requestId) && (isAdmin() || isStoreKeeper());
+      allow list: if isAdmin() || isStoreKeeper();
+      allow create: if isValidId(requestId)
+        && isValidProductRequest(incoming())
+        && incoming().status == 'Pending'
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && !('approved_product_id' in incoming())
+        && !('reviewed_by' in incoming())
+        && !('reviewedAt' in incoming())
+        && !('admin_note' in incoming())
+        && (isAdmin() || isStoreKeeper());
+      allow update: if isValidId(requestId)
+        && isValidProductRequest(incoming())
+        && isAdmin()
+        && existing().status == 'Pending'
+        && incoming().status in ['Approved', 'Rejected']
+        && incoming().requested_by == existing().requested_by
+        && incoming().requested_by_username == existing().requested_by_username
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && 'reviewedAt' in incoming()
+        && incoming().reviewedAt == request.time
+        && 'reviewed_by' in incoming()
+        && incoming().reviewed_by is string
+        && incoming().reviewed_by.size() >= 1
+        && incoming().reviewed_by.size() <= 80
+        && (
+          incoming().status == 'Rejected'
+          || (
+            'approved_product_id' in incoming()
+            && isValidId(incoming().approved_product_id)
+          )
+        )
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'sku_name', 'category', 'size_spec', 'unit', 'default_rate', 'current_stock',
+          'status', 'approved_product_id', 'admin_note', 'reviewed_by', 'updatedAt', 'reviewedAt'
+        ]);
+      allow delete: if isValidId(requestId) && isAdmin();
+    }
+  }
+}

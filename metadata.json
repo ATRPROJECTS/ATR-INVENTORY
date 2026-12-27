@@ -1,0 +1,6 @@
+{
+  "name": "TileDesk India",
+  "description": "Mobile-first retail and wholesale tiles shop billing, live stock ledger, dues collection, and role-based management powered by Firebase.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

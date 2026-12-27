@@ -1,0 +1,238 @@
+{
+  "entities": {
+    "ShopSettings": {
+      "title": "ShopSettings",
+      "description": "Shop metadata stored in settings/shop.",
+      "type": "object",
+      "properties": {
+        "shopName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "tagline": { "type": "string", "maxLength": 140 },
+        "address": { "type": "string", "maxLength": 240 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "gstin": { "type": "string", "maxLength": 30 },
+        "seededDefaultCatalog": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["shopName", "updatedAt", "updatedBy"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Owner Firebase Auth profile mapped to owner@tileshop.local.",
+      "type": "object",
+      "properties": {
+        "username": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-z0-9._-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "email": { "type": "string", "minLength": 10, "maxLength": 100 },
+        "roleId": { "type": "string", "enum": ["admin", "sales", "store_keeper"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["username", "displayName", "email", "roleId", "active", "createdAt", "createdBy", "updatedAt"]
+    },
+    "StaffAccount": {
+      "title": "StaffAccount",
+      "description": "Database-managed staff accounts with salted PBKDF2 password hashes.",
+      "type": "object",
+      "properties": {
+        "username": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-z0-9._-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "roleId": { "type": "string", "enum": ["admin", "sales", "store_keeper"] },
+        "passwordHash": { "type": "string", "minLength": 20, "maxLength": 256 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["username", "displayName", "roleId", "passwordHash", "active", "createdAt", "createdBy", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Inventory catalog item across Tiles, Pipes, and Fittings.",
+      "type": "object",
+      "properties": {
+        "sku_name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "category": { "type": "string", "enum": ["Tiles", "Pipes", "Fittings"] },
+        "size_spec": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "unit": { "type": "string", "enum": ["Box", "Length", "Pc"] },
+        "default_rate": { "type": "number" },
+        "current_stock": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["sku_name", "category", "size_spec", "unit", "default_rate", "current_stock", "updatedAt", "updatedBy"]
+    },
+    "Purchase": {
+      "title": "Purchase",
+      "description": "Immutable incoming stock purchase record.",
+      "type": "object",
+      "properties": {
+        "purchase_no": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 10 },
+        "supplier": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "product_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "sku_name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "unit": { "type": "string", "enum": ["Box", "Length", "Pc"] },
+        "qty_added": { "type": "number" },
+        "unit_cost": { "type": "number" },
+        "entered_by": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["purchase_no", "date", "supplier", "product_id", "sku_name", "unit", "qty_added", "unit_cost", "entered_by", "uid", "createdAt"]
+    },
+    "Sale": {
+      "title": "Sale",
+      "description": "Sales invoice with embedded line items and multi-mode advance breakdown.",
+      "type": "object",
+      "properties": {
+        "invoice_no": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 10 },
+        "customer_name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "customer_phone": { "type": "string", "maxLength": 30 },
+        "customer_type": { "type": "string", "enum": ["New Customer", "Existing Customer", "Wholesale"] },
+        "sales_person": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "items": { "type": "array", "description": "Line items: product_id, sku_name, size_spec, unit, qty_sold, unit_price, line_total." },
+        "subtotal": { "type": "number" },
+        "advance_cash": { "type": "number" },
+        "advance_upi": { "type": "number" },
+        "advance_bank": { "type": "number" },
+        "advance_paid": { "type": "number" },
+        "balance_due": { "type": "number" },
+        "payment_status": { "type": "string", "enum": ["Paid", "Partial", "Due"] },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "invoice_no", "date", "customer_name", "customer_phone", "customer_type",
+        "sales_person", "items", "subtotal", "advance_cash", "advance_upi",
+        "advance_bank", "advance_paid", "balance_due", "payment_status", "uid",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "ReturnRecord": {
+      "title": "ReturnRecord",
+      "description": "Immutable product return and same-mode refund record.",
+      "type": "object",
+      "properties": {
+        "return_no": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 10 },
+        "sale_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "invoice_no": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "customer_name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "items": { "type": "array", "description": "Returned items: product_id, sku_name, qty_returned, unit_price, line_total." },
+        "return_value": { "type": "number" },
+        "refund_cash": { "type": "number" },
+        "refund_upi": { "type": "number" },
+        "refund_bank": { "type": "number" },
+        "refund_total": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 300 },
+        "created_by": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "return_no", "date", "sale_id", "invoice_no", "customer_name",
+        "items", "return_value", "refund_cash", "refund_upi", "refund_bank",
+        "refund_total", "reason", "created_by", "uid", "createdAt"
+      ]
+    },
+    "Quotation": {
+      "title": "Quotation",
+      "description": "Pre-billing product quotation that can be updated, deleted, or converted into a sales invoice.",
+      "type": "object",
+      "properties": {
+        "quotation_no": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 10 },
+        "customer_name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "customer_phone": { "type": "string", "maxLength": 30 },
+        "customer_type": { "type": "string", "enum": ["New Customer", "Existing Customer", "Wholesale"] },
+        "sales_person": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "items": { "type": "array", "description": "Line items: product_id, sku_name, size_spec, unit, qty_sold, unit_price, line_total." },
+        "subtotal": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["Open", "Converted"] },
+        "converted_sale_id": { "type": "string", "maxLength": 128 },
+        "converted_invoice_no": { "type": "string", "maxLength": 40 },
+        "created_by": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "updated_by": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "quotation_no", "date", "customer_name", "customer_phone", "customer_type",
+        "sales_person", "items", "subtotal", "status", "created_by", "updated_by",
+        "uid", "createdAt", "updatedAt"
+      ]
+    },
+    "ProductRequest": {
+      "title": "ProductRequest",
+      "description": "Storekeeper request to add a new product to the catalog, awaiting admin review/edit and approval.",
+      "type": "object",
+      "properties": {
+        "sku_name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "category": { "type": "string", "enum": ["Tiles", "Pipes", "Fittings"] },
+        "size_spec": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "unit": { "type": "string", "enum": ["Box", "Length", "Pc"] },
+        "default_rate": { "type": "number" },
+        "current_stock": { "type": "number" },
+        "status": { "type": "string", "enum": ["Pending", "Approved", "Rejected"] },
+        "requested_by": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "requested_by_username": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "approved_product_id": { "type": "string", "maxLength": 128 },
+        "admin_note": { "type": "string", "maxLength": 300 },
+        "reviewed_by": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "reviewedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "sku_name", "category", "size_spec", "unit", "default_rate", "current_stock",
+        "status", "requested_by", "requested_by_username", "uid", "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/ShopSettings" },
+      "description": "Shop settings document."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner Firebase Auth profile mapped to owner@tileshop.local."
+    },
+    "/staff/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffAccount" },
+      "description": "Database-managed staff accounts with salted PBKDF2 password hashes."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Tiles, Pipes, and Fittings SKU catalog."
+    },
+    "/purchases/{purchaseId}": {
+      "schema": { "$ref": "#/entities/Purchase" },
+      "description": "Incoming vendor stock purchases."
+    },
+    "/sales/{saleId}": {
+      "schema": { "$ref": "#/entities/Sale" },
+      "description": "Sales invoices with multi-mode advance payments."
+    },
+    "/returns/{returnId}": {
+      "schema": { "$ref": "#/entities/ReturnRecord" },
+      "description": "Product returns and same-mode refunds."
+    },
+    "/quotations/{quotationId}": {
+      "schema": { "$ref": "#/entities/Quotation" },
+      "description": "Product quotations created, updated, deleted, and converted to invoices by sales staff or admin."
+    },
+    "/product_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/ProductRequest" },
+      "description": "New product requests submitted by storekeepers for admin review, editing, and approval before saving to catalog."
+    }
+  }
+}

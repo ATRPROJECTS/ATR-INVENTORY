@@ -1,0 +1,1175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TilePipe Pro — Inventory & Billing</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @media print {
+      .no-print { display: none !important; }
+      .print-only { display: block !important; }
+    }
+    .print-only { display: none; }
+    .suggestions-box { max-height: 220px; overflow-y: auto; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans">
+
+  <!-- ==================== LOGIN SCREEN ==================== -->
+  <div id="login-screen" class="min-h-screen flex items-center justify-center bg-slate-950 px-4">
+    <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl text-white">
+      <div class="flex items-center gap-2 mb-2">
+        <span class="bg-amber-500 text-slate-950 px-2 py-0.5 rounded text-xs font-black uppercase">Pro</span>
+        <h1 class="text-xl font-bold tracking-tight">TilePipe Staff Login</h1>
+      </div>
+      <p class="text-xs text-slate-400 mb-5">Sign in with the User ID and Password assigned by your Admin.</p>
+
+      <form onsubmit="handleLogin(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">User ID</label>
+          <input type="text" id="login-userid" required autocomplete="username" placeholder="e.g., admin, sales1, stock1" class="w-full rounded-lg bg-slate-800 border border-slate-700 px-3 py-2.5 text-sm text-white focus:ring-2 focus:ring-amber-500 focus:outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Password</label>
+          <input type="password" id="login-password" required autocomplete="current-password" placeholder="Enter password" class="w-full rounded-lg bg-slate-800 border border-slate-700 px-3 py-2.5 text-sm text-white focus:ring-2 focus:ring-amber-500 focus:outline-none" />
+        </div>
+        <p id="login-error" class="hidden text-xs text-rose-400 font-medium"></p>
+        <button type="submit" class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-2.5 rounded-xl transition">
+          Sign In
+        </button>
+      </form>
+
+      <div class="mt-5 pt-4 border-t border-slate-800 text-[11px] text-slate-400 space-y-1">
+        <p class="font-semibold text-slate-300">Default Demo Credentials (change in Admin Roles):</p>
+        <p>Admin: <span class="font-mono text-slate-200">admin</span> / <span class="font-mono text-slate-200">admin123</span></p>
+        <p>Sales: <span class="font-mono text-slate-200">sales1</span> / <span class="font-mono text-slate-200">sales123</span></p>
+        <p>Stock Keeper: <span class="font-mono text-slate-200">stock1</span> / <span class="font-mono text-slate-200">stock123</span></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== APP SHELL ==================== -->
+  <div id="app-shell" class="hidden min-h-screen flex flex-col">
+    <header class="bg-slate-900 text-white shadow-md sticky top-0 z-30 no-print">
+      <div class="max-w-7xl mx-auto px-4 py-3 flex flex-col gap-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 class="text-lg font-bold tracking-tight flex items-center gap-2">
+              <span class="bg-amber-500 text-slate-950 px-2 py-0.5 rounded text-xs font-black uppercase">Pro</span>
+              TilePipe Inventory & Billing
+            </h1>
+            <p class="text-xs text-slate-400">Tiles • PVC / CPVC / UPVC Pipes • Fittings</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs text-slate-300">Signed in: <strong id="header-user-name"></strong> (<span class="font-mono text-slate-400" id="header-user-id"></span>)</span>
+            <span id="active-role-badge" class="px-2 py-1 rounded-md text-xs font-bold bg-amber-500 text-slate-950">Admin</span>
+            <button id="btn-export-json" onclick="exportBackupJSON()" class="text-xs bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3 py-1.5 rounded-lg font-medium">Export JSON</button>
+            <label id="btn-import-json" class="text-xs bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3 py-1.5 rounded-lg font-medium cursor-pointer">
+              Import JSON
+              <input type="file" accept=".json" onchange="importBackupJSON(event)" class="hidden" />
+            </label>
+            <button onclick="logoutUser()" class="text-xs bg-rose-600 hover:bg-rose-500 text-white px-3 py-1.5 rounded-lg font-semibold">Logout</button>
+          </div>
+        </div>
+
+        <nav id="role-menu" aria-label="Role Menu" class="flex items-center gap-2 overflow-x-auto pb-1"></nav>
+      </div>
+    </header>
+
+    <div id="toast" class="fixed bottom-4 right-4 z-50 hidden max-w-sm bg-slate-900 text-white px-4 py-3 rounded-xl shadow-lg text-sm font-medium border border-slate-700"></div>
+
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-6">
+
+      <!-- ==================== ADMIN ROLES TAB ==================== -->
+      <section id="tab-admin" class="tab-panel hidden space-y-6">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+          <h2 class="text-xl font-bold text-slate-900">Create Users & Assign Roles</h2>
+          <p class="text-xs text-slate-500 mt-0.5">Admins create User IDs and passwords and assign <strong>Sales</strong>, <strong>Stock Keeper</strong>, or <strong>Admin</strong> access.</p>
+
+          <form onsubmit="handleAddStaff(event)" class="grid grid-cols-1 sm:grid-cols-5 gap-3 mt-4">
+            <input type="text" id="staff-name" required placeholder="Full Name" class="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            <input type="text" id="staff-userid" required placeholder="User ID (e.g., sales2)" class="rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono" />
+            <input type="password" id="staff-password" required minlength="4" placeholder="Password (min 4)" class="rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            <select id="staff-role" class="rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white font-medium">
+              <option value="Sales">Sales</option>
+              <option value="Stock Keeper">Stock Keeper</option>
+              <option value="Admin">Admin</option>
+            </select>
+            <button type="submit" class="bg-slate-900 hover:bg-slate-800 text-white font-bold py-2 px-4 rounded-lg text-sm">+ Create User</button>
+          </form>
+
+          <div class="mt-5 overflow-x-auto border border-slate-200 rounded-xl">
+            <table class="w-full text-sm text-left min-w-[700px]">
+              <thead class="bg-slate-50 text-slate-600 text-xs uppercase border-b border-slate-200">
+                <tr>
+                  <th class="px-3 py-2.5">Name</th>
+                  <th class="px-3 py-2.5">User ID</th>
+                  <th class="px-3 py-2.5">Assigned Role</th>
+                  <th class="px-3 py-2.5 text-center">Status</th>
+                  <th class="px-3 py-2.5 text-center">Password</th>
+                </tr>
+              </thead>
+              <tbody id="staff-table-body" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== SALES BILLING TAB ==================== -->
+      <section id="tab-billing" class="tab-panel space-y-6">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-slate-100">
+            <div>
+              <h2 class="text-xl font-bold text-slate-900">New Sales Invoice</h2>
+              <p class="text-sm text-slate-500">Select customer type, search items across at least 10 rows, and record advance by Cash, UPI, or Bank Transfer.</p>
+            </div>
+            <div class="text-xs text-slate-500 font-mono bg-slate-100 px-3 py-1.5 rounded-lg" id="next-invoice-badge">INV-AUTO</div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mt-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Invoice Date</label>
+              <input type="date" id="sale-date" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Customer Type *</label>
+              <select id="sale-customer-type" onchange="handleCustomerTypeChange()" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white font-medium">
+                <option value="New Customer">New Customer</option>
+                <option value="Existing Customer">Existing Customer</option>
+                <option value="Wholesale">Wholesale</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Customer Name *</label>
+              <input type="text" id="sale-customer" list="existing-customers-list" oninput="autofillExistingCustomer()" placeholder="e.g., Rajesh Sharma" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+              <datalist id="existing-customers-list"></datalist>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Customer Phone</label>
+              <input type="tel" id="sale-phone" placeholder="e.g., 9876543210" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Sales Person</label>
+              <input type="text" id="sale-person" readonly class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-slate-100 text-slate-700" />
+            </div>
+          </div>
+
+          <div id="customer-type-banner" class="hidden mt-3 p-3 rounded-xl border text-xs font-medium"></div>
+
+          <div class="mt-6">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <div class="flex flex-wrap items-center gap-2.5">
+                <h3 class="text-sm font-bold text-slate-800 uppercase tracking-wider">Line Items</h3>
+                <span id="line-row-count" class="text-[11px] font-semibold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">10 rows</span>
+                <input type="text" id="line-items-filter" oninput="filterLineItemRows()" placeholder="Filter rows or search items..." class="rounded-lg border border-slate-300 px-2.5 py-1 text-xs w-56" />
+              </div>
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="applyBulkDiscount(5)" class="text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1.5 rounded-lg">-5% Rate</button>
+                <button type="button" onclick="applyBulkDiscount(10)" class="text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1.5 rounded-lg">-10% Rate</button>
+                <button type="button" onclick="addSaleLineRow()" class="text-xs font-semibold bg-slate-900 text-white px-3 py-1.5 rounded-lg hover:bg-slate-800">+ Add Item Row</button>
+              </div>
+            </div>
+
+            <div class="overflow-x-auto border border-slate-200 rounded-xl">
+              <table class="w-full text-sm text-left min-w-[720px]">
+                <thead class="bg-slate-100 text-slate-600 text-xs uppercase">
+                  <tr>
+                    <th class="px-2.5 py-2.5 w-8 text-center">#</th>
+                    <th class="px-3 py-2.5 w-5/12">Search & Select Product</th>
+                    <th class="px-3 py-2.5 w-2/12">Stock / Unit</th>
+                    <th class="px-3 py-2.5 w-1/12">Qty</th>
+                    <th class="px-3 py-2.5 w-2/12">Unit Price (₹)</th>
+                    <th class="px-3 py-2.5 w-1/12 text-right">Total (₹)</th>
+                    <th class="px-3 py-2.5 w-1/12 text-center">Clear/Del</th>
+                  </tr>
+                </thead>
+                <tbody id="sale-items-body" class="divide-y divide-slate-100 bg-white"></tbody>
+              </table>
+            </div>
+            <div id="stock-warning-banner" class="hidden mt-3 p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-medium"></div>
+          </div>
+
+          <div class="mt-6 grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+              <div class="flex items-center justify-between">
+                <p class="text-xs font-bold text-slate-800 uppercase tracking-wider">Advance Payment Breakdown</p>
+                <span class="text-[11px] text-slate-500">Refunds follow these exact modes</span>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label for="adv-cash" class="block text-xs font-semibold text-slate-600 mb-1">Cash (₹)</label>
+                  <input type="number" id="adv-cash" min="0" step="0.01" value="0" oninput="recalcSaleTotals()" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-mono" />
+                </div>
+                <div>
+                  <label for="adv-upi" class="block text-xs font-semibold text-slate-600 mb-1">UPI (₹)</label>
+                  <input type="number" id="adv-upi" min="0" step="0.01" value="0" oninput="recalcSaleTotals()" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-mono" />
+                </div>
+                <div>
+                  <label for="adv-bank" class="block text-xs font-semibold text-slate-600 mb-1">Bank Transfer (₹)</label>
+                  <input type="number" id="adv-bank" min="0" step="0.01" value="0" oninput="recalcSaleTotals()" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-mono" />
+                </div>
+              </div>
+            </div>
+
+            <div class="bg-slate-900 text-white rounded-2xl p-5 space-y-3">
+              <div class="flex justify-between items-center text-sm">
+                <span class="text-slate-300">Subtotal</span>
+                <span class="text-lg font-bold font-mono">₹<span id="sale-subtotal">0.00</span></span>
+              </div>
+              <div class="flex justify-between items-center text-sm">
+                <span class="text-slate-300">Total Advance Paid</span>
+                <span class="text-base font-bold font-mono text-emerald-400">₹<span id="sale-advance-total">0.00</span></span>
+              </div>
+              <p id="advance-error" class="hidden text-xs text-rose-400 text-right font-medium">Total advance cannot exceed subtotal.</p>
+              <div class="border-t border-slate-700 pt-3 flex justify-between items-center">
+                <div>
+                  <span class="text-sm text-slate-300 block">Balance Due</span>
+                  <span id="sale-status-pill" class="inline-block mt-1 px-2 py-0.5 rounded text-xs font-bold bg-slate-700 text-slate-200">Paid</span>
+                </div>
+                <span class="text-2xl font-black font-mono text-amber-400">₹<span id="sale-balance">0.00</span></span>
+              </div>
+              <button onclick="saveSaleInvoice()" class="w-full mt-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-2.5 rounded-xl transition shadow-sm">
+                Save Invoice & Deduct Stock
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+            <h3 class="text-base font-bold text-slate-900">Recent Sales Invoices</h3>
+            <select id="recent-type-filter" onchange="renderRecentSales()" class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs bg-white font-medium">
+              <option value="All">All Customer Types</option>
+              <option value="New Customer">New Customer</option>
+              <option value="Existing Customer">Existing Customer</option>
+              <option value="Wholesale">Wholesale</option>
+            </select>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left min-w-[780px]">
+              <thead class="bg-slate-50 text-slate-600 text-xs uppercase border-b border-slate-200">
+                <tr>
+                  <th class="px-3 py-2">Invoice ID</th>
+                  <th class="px-3 py-2">Date</th>
+                  <th class="px-3 py-2">Customer</th>
+                  <th class="px-3 py-2">Type</th>
+                  <th class="px-3 py-2 text-right">Subtotal</th>
+                  <th class="px-3 py-2">Advance Modes</th>
+                  <th class="px-3 py-2 text-right">Balance</th>
+                  <th class="px-3 py-2 text-center">Status</th>
+                  <th class="px-3 py-2 text-center">Action</th>
+                </tr>
+              </thead>
+              <tbody id="recent-sales-body" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== RETURNS & REFUNDS TAB ==================== -->
+      <section id="tab-returns" class="tab-panel hidden space-y-6">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+          <h2 class="text-xl font-bold text-slate-900">Record Product Return & Same-Mode Refund</h2>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Select Invoice *</label>
+              <select id="ret-invoice-select" onchange="loadReturnInvoice()" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"></select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Return Date *</label>
+              <input type="date" id="ret-date" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Reason / Notes</label>
+              <input type="text" id="ret-reason" placeholder="e.g., Extra boxes / damaged edge" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+          </div>
+
+          <div id="ret-channel-summary" class="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
+
+          <div class="mt-5 overflow-x-auto border border-slate-200 rounded-xl">
+            <table class="w-full text-sm text-left min-w-[620px]">
+              <thead class="bg-slate-100 text-slate-600 text-xs uppercase">
+                <tr>
+                  <th class="px-3 py-2">Product</th>
+                  <th class="px-3 py-2 text-right">Sold Qty</th>
+                  <th class="px-3 py-2 text-right">Unit Price (₹)</th>
+                  <th class="px-3 py-2 w-28">Return Qty</th>
+                  <th class="px-3 py-2 text-right">Return Value (₹)</th>
+                </tr>
+              </thead>
+              <tbody id="ret-items-body" class="divide-y divide-slate-100 bg-white"></tbody>
+            </table>
+          </div>
+
+          <div class="mt-5 grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+              <p class="text-xs font-bold text-slate-800 uppercase tracking-wider">Refund Amount by Original Mode</p>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Refund Cash (₹)</label>
+                  <input type="number" id="ref-cash" min="0" step="0.01" value="0" oninput="recalcReturnTotals()" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-mono" />
+                  <span id="ref-max-cash" class="text-[11px] text-slate-500">Avail: ₹0</span>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Refund UPI (₹)</label>
+                  <input type="number" id="ref-upi" min="0" step="0.01" value="0" oninput="recalcReturnTotals()" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-mono" />
+                  <span id="ref-max-upi" class="text-[11px] text-slate-500">Avail: ₹0</span>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Refund Bank (₹)</label>
+                  <input type="number" id="ref-bank" min="0" step="0.01" value="0" oninput="recalcReturnTotals()" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-mono" />
+                  <span id="ref-max-bank" class="text-[11px] text-slate-500">Avail: ₹0</span>
+                </div>
+              </div>
+              <p id="refund-error" class="hidden text-xs text-rose-600 font-semibold"></p>
+            </div>
+
+            <div class="bg-slate-900 text-white rounded-2xl p-5 space-y-3">
+              <div class="flex justify-between items-center text-sm">
+                <span class="text-slate-300">Returned Items Value</span>
+                <span class="font-mono font-bold">₹<span id="ret-items-total">0.00</span></span>
+              </div>
+              <div class="flex justify-between items-center text-sm">
+                <span class="text-slate-300">Total Refund Issued</span>
+                <span class="font-mono font-black text-xl text-amber-400">₹<span id="ret-refund-total">0.00</span></span>
+              </div>
+              <button onclick="saveReturnRefund()" class="w-full bg-rose-600 hover:bg-rose-500 text-white font-bold py-2.5 rounded-xl transition">
+                Confirm Return, Restock & Issue Refund
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+          <h3 class="text-base font-bold text-slate-900 mb-3">Returns & Same-Mode Refunds Log</h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left min-w-[700px]">
+              <thead class="bg-slate-50 text-slate-600 text-xs uppercase border-b border-slate-200">
+                <tr>
+                  <th class="px-3 py-2">Return ID</th>
+                  <th class="px-3 py-2">Date</th>
+                  <th class="px-3 py-2">Invoice</th>
+                  <th class="px-3 py-2">Customer</th>
+                  <th class="px-3 py-2 text-right">Return Value</th>
+                  <th class="px-3 py-2">Refund Modes</th>
+                  <th class="px-3 py-2">Reason</th>
+                </tr>
+              </thead>
+              <tbody id="returns-log-body" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== STOREKEEPER TAB ==================== -->
+      <section id="tab-storekeeper" class="tab-panel hidden space-y-6">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+            <h2 class="text-lg font-bold text-slate-900">Record Incoming Stock (Purchase)</h2>
+            <form onsubmit="handleAddPurchase(event)" class="space-y-3.5 mt-3">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Purchase Date *</label>
+                  <input type="date" id="pur-date" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Entered By *</label>
+                  <input type="text" id="pur-by" readonly required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-slate-100 text-slate-700" />
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Supplier Name *</label>
+                <input type="text" id="pur-supplier" required placeholder="e.g., Kajaria Distributors" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Select Product *</label>
+                <select id="pur-product" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"></select>
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Quantity Added *</label>
+                  <input type="number" id="pur-qty" min="1" step="1" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Unit Cost (₹) *</label>
+                  <input type="number" id="pur-cost" min="0" step="0.01" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+                </div>
+              </div>
+              <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 rounded-xl transition">+ Record Purchase & Update Stock</button>
+            </form>
+          </div>
+
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+            <h2 class="text-lg font-bold text-slate-900">Quick Add New Product</h2>
+            <form onsubmit="handleAddProduct(event)" class="space-y-3.5 mt-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">SKU Name *</label>
+                <input type="text" id="prod-name" required placeholder="e.g., Italian Marble GVT Ivory" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Category *</label>
+                  <select id="prod-cat" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
+                    <option value="Tiles">Tiles</option>
+                    <option value="Pipes">Pipes</option>
+                    <option value="Fittings">Fittings</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Unit *</label>
+                  <select id="prod-unit" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
+                    <option value="Box">Box</option>
+                    <option value="Length">Length</option>
+                    <option value="Pc">Pc</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Size / Spec *</label>
+                <input type="text" id="prod-spec" required placeholder="e.g., 600x1200mm" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Default Sale Rate (₹) *</label>
+                  <input type="number" id="prod-rate" min="0" step="0.01" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 mb-1">Opening Stock *</label>
+                  <input type="number" id="prod-stock" min="0" step="1" required value="0" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+                </div>
+              </div>
+              <button type="submit" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-2.5 rounded-xl transition">+ Add Product to Catalog</button>
+            </form>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+          <h3 class="text-base font-bold text-slate-900 mb-3">Purchase History</h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left min-w-[600px]">
+              <thead class="bg-slate-50 text-slate-600 text-xs uppercase border-b border-slate-200">
+                <tr>
+                  <th class="px-3 py-2">Date</th>
+                  <th class="px-3 py-2">Supplier</th>
+                  <th class="px-3 py-2">Product</th>
+                  <th class="px-3 py-2 text-right">Qty Added</th>
+                  <th class="px-3 py-2 text-right">Unit Cost</th>
+                  <th class="px-3 py-2">Entered By</th>
+                </tr>
+              </thead>
+              <tbody id="purchase-log-body" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== STOCK CATALOG TAB ==================== -->
+      <section id="tab-catalog" class="tab-panel hidden space-y-4">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+            <div>
+              <h2 class="text-xl font-bold text-slate-900">Stock Catalog</h2>
+              <p class="text-xs text-slate-500">Live inventory balances across Tiles, Pipes, and Fittings.</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <input type="text" id="catalog-search" oninput="renderCatalog()" placeholder="Search SKU or size..." class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm" />
+              <select id="catalog-filter" onchange="renderCatalog()" class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white">
+                <option value="All">All Categories</option>
+                <option value="Tiles">Tiles</option>
+                <option value="Pipes">Pipes</option>
+                <option value="Fittings">Fittings</option>
+              </select>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left min-w-[640px]">
+              <thead class="bg-slate-50 text-slate-600 text-xs uppercase border-b border-slate-200">
+                <tr>
+                  <th class="px-3 py-2.5">SKU Name</th>
+                  <th class="px-3 py-2.5">Category</th>
+                  <th class="px-3 py-2.5">Size / Spec</th>
+                  <th class="px-3 py-2.5">Unit</th>
+                  <th class="px-3 py-2.5 text-right">Default Rate (₹)</th>
+                  <th class="px-3 py-2.5 text-right">Current Stock</th>
+                </tr>
+              </thead>
+              <tbody id="catalog-body" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== DAILY REPORT TAB ==================== -->
+      <section id="tab-report" class="tab-panel hidden space-y-6">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+            <div>
+              <h2 class="text-xl font-bold text-slate-900">Daily Sales, Modes & Dues Report</h2>
+              <p class="text-xs text-slate-500">Filter by date and customer type; channel totals reflect net advance minus refunds.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <input type="date" id="report-date" onchange="renderDailyReport()" class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm" />
+              <select id="report-type-filter" onchange="renderDailyReport()" class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white">
+                <option value="All">All Types</option>
+                <option value="New Customer">New Customer</option>
+                <option value="Existing Customer">Existing Customer</option>
+                <option value="Wholesale">Wholesale</option>
+              </select>
+              <button onclick="exportDailyReportCSV()" class="bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold px-3.5 py-1.5 rounded-lg">Export CSV</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
+            <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <p class="text-xs font-semibold text-slate-500 uppercase">Total Sales</p>
+              <p class="text-2xl font-black text-slate-900 font-mono mt-1">₹<span id="rep-total-sales">0.00</span></p>
+              <p class="text-xs text-slate-500 mt-1"><span id="rep-count-sales">0</span> invoices</p>
+            </div>
+            <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+              <p class="text-xs font-semibold text-emerald-700 uppercase">Net Advance Collected</p>
+              <p class="text-2xl font-black text-emerald-800 font-mono mt-1">₹<span id="rep-total-advance">0.00</span></p>
+              <p class="text-xs text-emerald-700 mt-1">Refunded: ₹<span id="rep-total-refunded">0.00</span></p>
+            </div>
+            <div class="rounded-xl border border-rose-200 bg-rose-50 p-4">
+              <p class="text-xs font-semibold text-rose-700 uppercase">Total Dues Pending</p>
+              <p class="text-2xl font-black text-rose-800 font-mono mt-1">₹<span id="rep-total-dues">0.00</span></p>
+              <p class="text-xs text-rose-600 mt-1"><span id="rep-count-dues">0</span> bills with balance due</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+            <div class="rounded-xl border border-emerald-200 bg-white px-4 py-3 flex justify-between items-center">
+              <span class="text-xs font-bold text-slate-700">Net Cash</span>
+              <span class="text-sm font-mono font-black text-emerald-700">₹<span id="rep-net-cash">0.00</span></span>
+            </div>
+            <div class="rounded-xl border border-purple-200 bg-white px-4 py-3 flex justify-between items-center">
+              <span class="text-xs font-bold text-slate-700">Net UPI</span>
+              <span class="text-sm font-mono font-black text-purple-700">₹<span id="rep-net-upi">0.00</span></span>
+            </div>
+            <div class="rounded-xl border border-blue-200 bg-white px-4 py-3 flex justify-between items-center">
+              <span class="text-xs font-bold text-slate-700">Net Bank Transfer</span>
+              <span class="text-sm font-mono font-black text-blue-700">₹<span id="rep-net-bank">0.00</span></span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">
+            <div class="rounded-xl border border-sky-200 bg-sky-50/70 px-4 py-3 flex justify-between items-center">
+              <span class="text-xs font-bold text-sky-900">New Customer</span>
+              <span class="text-sm font-mono font-black text-sky-950">₹<span id="rep-new-sales">0.00</span></span>
+            </div>
+            <div class="rounded-xl border border-indigo-200 bg-indigo-50/70 px-4 py-3 flex justify-between items-center">
+              <span class="text-xs font-bold text-indigo-900">Existing Customer</span>
+              <span class="text-sm font-mono font-black text-indigo-950">₹<span id="rep-existing-sales">0.00</span></span>
+            </div>
+            <div class="rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 flex justify-between items-center">
+              <span class="text-xs font-bold text-amber-900">Wholesale</span>
+              <span class="text-sm font-mono font-black text-amber-950">₹<span id="rep-wholesale-sales">0.00</span></span>
+            </div>
+          </div>
+
+          <h3 class="text-sm font-bold text-slate-800 uppercase tracking-wider mb-2">Bills with Balance Due (&gt; ₹0)</h3>
+          <div class="overflow-x-auto border border-slate-200 rounded-xl">
+            <table class="w-full text-sm text-left min-w-[660px]">
+              <thead class="bg-slate-50 text-slate-600 text-xs uppercase border-b border-slate-200">
+                <tr>
+                  <th class="px-3 py-2">Invoice ID</th>
+                  <th class="px-3 py-2">Customer</th>
+                  <th class="px-3 py-2">Type</th>
+                  <th class="px-3 py-2">Phone</th>
+                  <th class="px-3 py-2 text-right">Subtotal (₹)</th>
+                  <th class="px-3 py-2 text-right">Advance (₹)</th>
+                  <th class="px-3 py-2 text-right">Balance Due (₹)</th>
+                  <th class="px-3 py-2 text-center">Status</th>
+                </tr>
+              </thead>
+              <tbody id="rep-dues-body" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'tilepipe_inventory_billing_v5';
+    const SESSION_KEY = 'tilepipe_session_user_id';
+    const TODAY = new Date().toISOString().split('T')[0];
+    const MIN_SALE_ROWS = 10;
+
+    const MENU_ITEMS = [
+      { id: 'billing', label: 'Sales Billing' },
+      { id: 'returns', label: 'Returns & Refunds' },
+      { id: 'storekeeper', label: 'Storekeeper' },
+      { id: 'catalog', label: 'Stock Catalog' },
+      { id: 'report', label: 'Daily Report' },
+      { id: 'admin', label: 'Admin Roles' }
+    ];
+
+    const ROLE_PERMISSIONS = {
+      'Admin': ['billing', 'returns', 'storekeeper', 'catalog', 'report', 'admin'],
+      'Sales': ['billing', 'returns', 'catalog'],
+      'Stock Keeper': ['storekeeper', 'catalog']
+    };
+
+    function simpleHash(str) {
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return 'h_' + (h >>> 0).toString(16);
+    }
+
+    function getSeedData() {
+      return {
+        staff: [
+          { id: 'U-1', name: 'Amrit (Admin)', user_id: 'admin', pass_hash: simpleHash('admin123'), role: 'Admin', active: true },
+          { id: 'U-2', name: 'Amit Verma', user_id: 'sales1', pass_hash: simpleHash('sales123'), role: 'Sales', active: true },
+          { id: 'U-3', name: 'Suresh', user_id: 'stock1', pass_hash: simpleHash('stock123'), role: 'Stock Keeper', active: true }
+        ],
+        products: [
+          { id: 'P-101', sku_name: 'Kajaria Statuario GVT', category: 'Tiles', size_spec: '600x1200mm Glossy', unit: 'Box', default_rate: 1250, current_stock: 120 },
+          { id: 'P-102', sku_name: 'Cool Roof Thermal Tile', category: 'Tiles', size_spec: '300x300mm Matte White', unit: 'Box', default_rate: 680, current_stock: 85 },
+          { id: 'P-103', sku_name: 'Moroccan Wall Tile', category: 'Tiles', size_spec: '300x600mm Satin', unit: 'Box', default_rate: 790, current_stock: 42 },
+          { id: 'P-201', sku_name: 'Astral CPVC Pro Pipe', category: 'Pipes', size_spec: '1 inch SDR-11 (3m)', unit: 'Length', default_rate: 410, current_stock: 150 },
+          { id: 'P-202', sku_name: 'Supreme UPVC Schedule 40', category: 'Pipes', size_spec: '1.5 inch (3m)', unit: 'Length', default_rate: 520, current_stock: 90 },
+          { id: 'P-203', sku_name: 'Finolex SWR PVC Pipe', category: 'Pipes', size_spec: '110mm Type B (3m)', unit: 'Length', default_rate: 640, current_stock: 60 },
+          { id: 'P-301', sku_name: 'CPVC 90° Elbow', category: 'Fittings', size_spec: '1 inch SDR-11', unit: 'Pc', default_rate: 38, current_stock: 400 },
+          { id: 'P-302', sku_name: 'UPVC Equal Tee', category: 'Fittings', size_spec: '1.5 inch Sch-40', unit: 'Pc', default_rate: 65, current_stock: 220 },
+          { id: 'P-303', sku_name: 'PVC Door Bend', category: 'Fittings', size_spec: '110mm SWR', unit: 'Pc', default_rate: 145, current_stock: 18 }
+        ],
+        purchases: [
+          { id: 'PUR-1001', date: TODAY, supplier: 'Kajaria Ceramics Depot', product_id: 'P-101', qty_added: 60, unit_cost: 980, entered_by: 'Suresh' },
+          { id: 'PUR-1002', date: TODAY, supplier: 'Astral Distributors', product_id: 'P-201', qty_added: 100, unit_cost: 330, entered_by: 'Suresh' }
+        ],
+        sales: [
+          {
+            id: 'INV-1001', date: TODAY, customer_name: 'Vikram Builders', customer_phone: '9811223344',
+            customer_type: 'Wholesale', sales_person: 'Amit Verma', subtotal: 14140,
+            advance_cash: 2000, advance_upi: 3000, advance_bank: 5000,
+            advance_paid: 10000, balance_due: 4140, payment_status: 'Partial'
+          },
+          {
+            id: 'INV-1002', date: TODAY, customer_name: 'Neha Interior Studio', customer_phone: '9899887766',
+            customer_type: 'Existing Customer', sales_person: 'Amit Verma', subtotal: 6800,
+            advance_cash: 0, advance_upi: 6800, advance_bank: 0,
+            advance_paid: 6800, balance_due: 0, payment_status: 'Paid'
+          }
+        ],
+        sale_items: [
+          { id: 'SI-1', sale_id: 'INV-1001', product_id: 'P-101', qty_sold: 10, unit_price: 1250, line_total: 12500 },
+          { id: 'SI-2', sale_id: 'INV-1001', product_id: 'P-201', qty_sold: 4, unit_price: 410, line_total: 1640 },
+          { id: 'SI-3', sale_id: 'INV-1002', product_id: 'P-102', qty_sold: 10, unit_price: 680, line_total: 6800 }
+        ],
+        returns: []
+      };
+    }
+
+    let db = loadDB();
+    let currentUser = null;
+    let activeTabId = null;
+    let saleLineCounter = 0;
+
+    function loadDB() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          const seed = getSeedData();
+          parsed.staff = parsed.staff?.length ? parsed.staff : seed.staff;
+          parsed.returns = parsed.returns || [];
+          return parsed;
+        }
+      } catch (e) {}
+      const seed = getSeedData();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(seed));
+      return seed;
+    }
+
+    function saveDB() { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); }
+
+    function handleLogin(e) {
+      e.preventDefault();
+      const userId = document.getElementById('login-userid').value.trim().toLowerCase();
+      const pass = document.getElementById('login-password').value;
+      const errEl = document.getElementById('login-error');
+
+      const user = db.staff.find(u => u.user_id.toLowerCase() === userId);
+      if (!user || user.pass_hash !== simpleHash(pass)) {
+        errEl.textContent = 'Invalid User ID or Password.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      if (!user.active) {
+        errEl.textContent = 'This account is inactive. Contact Admin.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      errEl.classList.add('hidden');
+      currentUser = user;
+      sessionStorage.setItem(SESSION_KEY, user.id);
+      document.getElementById('login-password').value = '';
+      enterApp();
+    }
+
+    function logoutUser() {
+      currentUser = null;
+      activeTabId = null;
+      document.getElementById('role-menu').innerHTML = '';
+      sessionStorage.removeItem(SESSION_KEY);
+      document.getElementById('app-shell').classList.add('hidden');
+      document.getElementById('login-screen').classList.remove('hidden');
+    }
+
+    function enterApp() {
+      document.getElementById('login-screen').classList.add('hidden');
+      document.getElementById('app-shell').classList.remove('hidden');
+      document.getElementById('sale-date').value = TODAY;
+      document.getElementById('pur-date').value = TODAY;
+      document.getElementById('ret-date').value = TODAY;
+      document.getElementById('report-date').value = TODAY;
+      renderRoleChrome();
+      handleCustomerTypeChange();
+      refreshCustomerDatalist();
+      updateNextInvoiceBadge();
+      resetSaleLineRows();
+      const allowedTabs = ROLE_PERMISSIONS[currentUser.role] || [];
+      switchTab(allowedTabs[0]);
+    }
+
+    function hasPermission(tab) {
+      return currentUser && currentUser.active && (ROLE_PERMISSIONS[currentUser.role] || []).includes(tab);
+    }
+
+    function renderRoleMenu() {
+      const allowed = new Set(ROLE_PERMISSIONS[currentUser.role] || []);
+      const nav = document.getElementById('role-menu');
+      nav.innerHTML = '';
+      MENU_ITEMS.filter(item => allowed.has(item.id)).forEach(item => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.tab = item.id;
+        btn.textContent = item.label;
+        btn.onclick = () => switchTab(item.id);
+        btn.className = item.id === activeTabId
+          ? 'tab-btn px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition bg-amber-500 text-slate-950'
+          : 'tab-btn px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition bg-slate-800 hover:bg-slate-700 text-slate-200';
+        nav.appendChild(btn);
+      });
+    }
+
+    function renderRoleChrome() {
+      document.getElementById('header-user-name').textContent = currentUser.name;
+      document.getElementById('header-user-id').textContent = currentUser.user_id;
+      const badge = document.getElementById('active-role-badge');
+      badge.textContent = currentUser.role;
+      badge.className = `px-2 py-1 rounded-md text-xs font-bold ${
+        currentUser.role === 'Admin' ? 'bg-amber-500 text-slate-950' :
+        currentUser.role === 'Sales' ? 'bg-sky-400 text-slate-950' : 'bg-emerald-400 text-slate-950'
+      }`;
+      const isAdmin = currentUser.role === 'Admin';
+      document.getElementById('btn-export-json').classList.toggle('hidden', !isAdmin);
+      document.getElementById('btn-import-json').classList.toggle('hidden', !isAdmin);
+      renderRoleMenu();
+      document.getElementById('sale-person').value = currentUser.name;
+      document.getElementById('pur-by').value = currentUser.name;
+    }
+
+    function handleAddStaff(e) {
+      e.preventDefault();
+      if (currentUser.role !== 'Admin') { showToast('Only Admin can create users.', true); return; }
+      const name = document.getElementById('staff-name').value.trim();
+      const user_id = document.getElementById('staff-userid').value.trim().toLowerCase();
+      const pass = document.getElementById('staff-password').value;
+      const role = document.getElementById('staff-role').value;
+      if (db.staff.some(u => u.user_id.toLowerCase() === user_id)) { showToast('User ID already exists.', true); return; }
+      db.staff.push({ id: `U-${Date.now().toString().slice(-4)}`, name, user_id, pass_hash: simpleHash(pass), role, active: true });
+      saveDB(); e.target.reset(); renderAdminTab(); showToast(`Created ${user_id} with ${role} role.`);
+    }
+
+    function updateStaffRole(id, role) {
+      if (currentUser.role !== 'Admin') return;
+      const u = db.staff.find(s => s.id === id); if (!u) return;
+      u.role = role; saveDB();
+      if (u.id === currentUser.id) { currentUser = u; renderRoleChrome(); if (!hasPermission(activeTabId)) switchTab((ROLE_PERMISSIONS[currentUser.role] || [])[0]); }
+      renderAdminTab(); showToast(`Updated ${u.user_id} to ${role}.`);
+    }
+
+    function toggleStaffActive(id) {
+      if (currentUser.role !== 'Admin') return;
+      const u = db.staff.find(s => s.id === id); if (!u || u.id === currentUser.id) { showToast('Cannot deactivate your own account.', true); return; }
+      u.active = !u.active; saveDB(); renderAdminTab();
+    }
+
+    function resetStaffPassword(id) {
+      if (currentUser.role !== 'Admin') return;
+      const u = db.staff.find(s => s.id === id); if (!u) return;
+      const nextPass = prompt(`Enter new password for ${u.user_id}:`);
+      if (!nextPass || nextPass.length < 4) { showToast('Password must be at least 4 characters.', true); return; }
+      u.pass_hash = simpleHash(nextPass); saveDB(); showToast(`Password updated for ${u.user_id}.`);
+    }
+
+    function renderAdminTab() {
+      document.getElementById('staff-table-body').innerHTML = db.staff.map(u => `
+        <tr class="hover:bg-slate-50">
+          <td class="px-3 py-2.5 font-semibold text-slate-900">${u.name}</td>
+          <td class="px-3 py-2.5 font-mono text-slate-700">${u.user_id}</td>
+          <td class="px-3 py-2.5"><select onchange="updateStaffRole('${u.id}', this.value)" class="rounded-lg border border-slate-300 px-2.5 py-1 text-xs bg-white font-medium"><option value="Sales" ${u.role === 'Sales' ? 'selected' : ''}>Sales</option><option value="Stock Keeper" ${u.role === 'Stock Keeper' ? 'selected' : ''}>Stock Keeper</option><option value="Admin" ${u.role === 'Admin' ? 'selected' : ''}>Admin</option></select></td>
+          <td class="px-3 py-2.5 text-center"><button onclick="toggleStaffActive('${u.id}')" class="px-2 py-0.5 rounded-full text-xs font-bold ${u.active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}">${u.active ? 'Active' : 'Inactive'}</button></td>
+          <td class="px-3 py-2.5 text-center"><button onclick="resetStaffPassword('${u.id}')" class="text-xs font-semibold text-amber-700 hover:underline">Reset Password</button></td>
+        </tr>`).join('');
+    }
+
+    function showToast(msg, isError = false) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = `fixed bottom-4 right-4 z-50 max-w-sm px-4 py-3 rounded-xl shadow-lg text-sm font-medium border ${isError ? 'bg-rose-900 text-white border-rose-700' : 'bg-slate-900 text-white border-slate-700'}`;
+      el.classList.remove('hidden'); setTimeout(() => el.classList.add('hidden'), 3200);
+    }
+
+    function switchTab(tab) {
+      if (!hasPermission(tab)) { showToast('Access restricted for your role.', true); return; }
+      activeTabId = tab;
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      document.getElementById(`tab-${tab}`).classList.remove('hidden');
+      renderRoleMenu();
+      if (tab === 'admin') renderAdminTab();
+      if (tab === 'returns') renderReturnsTab();
+      if (tab === 'storekeeper') renderStorekeeper();
+      if (tab === 'catalog') renderCatalog();
+      if (tab === 'report') renderDailyReport();
+      if (tab === 'billing') { refreshCustomerDatalist(); renderRecentSales(); }
+    }
+
+    function getProductById(id) { return db.products.find(p => p.id === id); }
+    function getSaleById(id) { return db.sales.find(s => s.id === id); }
+    function getPaymentStatus(sub, adv) { return sub <= 0 || adv >= sub ? 'Paid' : adv > 0 ? 'Partial' : 'Due'; }
+    function statusBadge(s) {
+      const m = { Paid: 'bg-emerald-100 text-emerald-800', Partial: 'bg-amber-100 text-amber-800', Due: 'bg-rose-100 text-rose-800' };
+      return `<span class="px-2 py-0.5 rounded-full text-xs font-bold ${m[s] || 'bg-slate-100'}">${s}</span>`;
+    }
+    function customerTypeBadge(t) {
+      const m = { 'New Customer': 'bg-sky-100 text-sky-800', 'Existing Customer': 'bg-indigo-100 text-indigo-800', 'Wholesale': 'bg-amber-100 text-amber-900' };
+      return `<span class="px-2 py-0.5 rounded-full text-xs font-bold ${m[t] || 'bg-slate-100'}">${t || 'Existing Customer'}</span>`;
+    }
+    function formatModes(c, u, b) {
+      const parts = []; if (c > 0) parts.push(`Cash ₹${c}`); if (u > 0) parts.push(`UPI ₹${u}`); if (b > 0) parts.push(`Bank ₹${b}`);
+      return parts.length ? parts.join(' • ') : 'None';
+    }
+    function getRefundedByMode(saleId) {
+      return db.returns.filter(r => r.sale_id === saleId).reduce((a, r) => ({ cash: a.cash + (r.refund_cash || 0), upi: a.upi + (r.refund_upi || 0), bank: a.bank + (r.refund_bank || 0) }), { cash: 0, upi: 0, bank: 0 });
+    }
+    function getReturnedQtyBySaleProduct(saleId, pid) {
+      return db.returns.filter(r => r.sale_id === saleId).reduce((s, r) => s + ((r.items || []).find(i => i.product_id === pid)?.qty_returned || 0), 0);
+    }
+
+    function handleCustomerTypeChange() {
+      const type = document.getElementById('sale-customer-type').value;
+      const b = document.getElementById('customer-type-banner');
+      if (type === 'Wholesale') { b.className = 'mt-3 p-3 rounded-xl border bg-amber-50 border-amber-300 text-amber-950 text-xs font-medium'; b.textContent = 'Wholesale mode: Edit unit prices directly or use -5% / -10% Rate buttons.'; b.classList.remove('hidden'); }
+      else if (type === 'New Customer') { b.className = 'mt-3 p-3 rounded-xl border bg-sky-50 border-sky-200 text-sky-900 text-xs font-medium'; b.textContent = 'New Customer: Capture phone and confirm advance mode.'; b.classList.remove('hidden'); }
+      else b.classList.add('hidden');
+    }
+
+    function refreshCustomerDatalist() {
+      const seen = new Map();
+      db.sales.forEach(s => { if (s.customer_name && !seen.has(s.customer_name.toLowerCase())) seen.set(s.customer_name.toLowerCase(), s); });
+      document.getElementById('existing-customers-list').innerHTML = Array.from(seen.values()).map(c => `<option value="${c.customer_name}">${c.customer_type} • ${c.customer_phone || ''}</option>`).join('');
+    }
+
+    function autofillExistingCustomer() {
+      const m = db.sales.find(s => s.customer_name.toLowerCase() === document.getElementById('sale-customer').value.trim().toLowerCase());
+      if (m && !document.getElementById('sale-phone').value && m.customer_phone) document.getElementById('sale-phone').value = m.customer_phone;
+    }
+
+    function applyBulkDiscount(pct) {
+      const f = (100 - pct) / 100;
+      document.querySelectorAll('#sale-items-body tr').forEach(tr => { const p = getProductById(tr.dataset.productId); if (p) { tr.querySelector('.price-input').value = (p.default_rate * f).toFixed(2); recalcRow(tr.id); } });
+      showToast(`Applied ${pct}% discount.`);
+    }
+
+    function updateNextInvoiceBadge() { document.getElementById('next-invoice-badge').textContent = `INV-${1001 + db.sales.length}`; }
+
+    function resetSaleLineRows() {
+      document.getElementById('sale-items-body').innerHTML = '';
+      document.getElementById('line-items-filter').value = '';
+      for (let i = 0; i < MIN_SALE_ROWS; i++) addSaleLineRow(false);
+      renumberSaleRows();
+      recalcSaleTotals();
+    }
+
+    function renumberSaleRows() {
+      const rows = Array.from(document.querySelectorAll('#sale-items-body tr'));
+      rows.forEach((tr, idx) => { tr.querySelector('.row-num').textContent = idx + 1; });
+      document.getElementById('line-row-count').textContent = `${rows.length} rows`;
+    }
+
+    function addSaleLineRow(shouldRenumber = true) {
+      saleLineCounter++;
+      const rowId = `line-${saleLineCounter}`;
+      const tr = document.createElement('tr');
+      tr.id = rowId; tr.dataset.productId = '';
+      tr.innerHTML = `
+        <td class="px-2.5 py-2 text-center text-xs font-mono text-slate-400 row-num"></td>
+        <td class="px-3 py-2 relative">
+          <input type="text" placeholder="Search SKU, category, or size..." oninput="handleSuggest(this, '${rowId}')" onfocus="handleSuggest(this, '${rowId}')" class="prod-search w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm" />
+          <div class="suggestions-box hidden absolute left-3 right-3 top-11 z-40 bg-white border border-slate-300 rounded-xl shadow-lg divide-y divide-slate-100"></div>
+        </td>
+        <td class="px-3 py-2 text-xs text-slate-600 stock-cell">—</td>
+        <td class="px-3 py-2"><input type="number" min="1" step="1" value="1" oninput="recalcRow('${rowId}')" class="qty-input w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm font-mono" /></td>
+        <td class="px-3 py-2"><input type="number" min="0" step="0.01" value="0" oninput="recalcRow('${rowId}')" class="price-input w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm font-mono" /></td>
+        <td class="px-3 py-2 text-right font-mono font-semibold text-slate-800 line-total">0.00</td>
+        <td class="px-3 py-2 text-center"><button type="button" onclick="clearOrRemoveSaleRow('${rowId}')" title="Clear or delete row" class="text-rose-500 hover:text-rose-700 font-bold text-base px-1">×</button></td>`;
+      document.getElementById('sale-items-body').appendChild(tr);
+      if (shouldRenumber) { renumberSaleRows(); filterLineItemRows(); }
+    }
+
+    function clearOrRemoveSaleRow(rowId) {
+      const tbody = document.getElementById('sale-items-body');
+      const tr = document.getElementById(rowId);
+      if (!tr) return;
+      if (tbody.children.length > MIN_SALE_ROWS) {
+        tr.remove();
+        renumberSaleRows();
+      } else {
+        tr.dataset.productId = '';
+        tr.querySelector('.prod-search').value = '';
+        tr.querySelector('.stock-cell').textContent = '—';
+        tr.querySelector('.qty-input').value = '1';
+        tr.querySelector('.price-input').value = '0';
+        tr.querySelector('.line-total').textContent = '0.00';
+      }
+      recalcSaleTotals();
+    }
+
+    function filterLineItemRows() {
+      const q = (document.getElementById('line-items-filter')?.value || '').trim().toLowerCase();
+      document.querySelectorAll('#sale-items-body tr').forEach(tr => {
+        const text = (tr.querySelector('.prod-search').value + ' ' + tr.querySelector('.stock-cell').textContent).toLowerCase();
+        tr.classList.toggle('hidden', Boolean(q && !text.includes(q)));
+      });
+    }
+
+    function handleSuggest(input, rowId) {
+      const q = input.value.trim().toLowerCase();
+      const box = document.getElementById(rowId).querySelector('.suggestions-box');
+      const matches = db.products.filter(p => !q || p.sku_name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q) || p.size_spec.toLowerCase().includes(q)).slice(0, 8);
+      box.innerHTML = matches.length ? matches.map(p => `<div onclick="selectProduct('${rowId}', '${p.id}')" class="p-2.5 hover:bg-amber-50 cursor-pointer flex justify-between items-center gap-2"><div><div class="font-semibold text-slate-800 text-xs">${p.sku_name}</div><div class="text-[11px] text-slate-500">${p.category} • ${p.size_spec}</div></div><div class="text-right shrink-0"><div class="text-xs font-mono font-bold text-slate-900">₹${p.default_rate}</div><div class="text-[11px] ${p.current_stock <= 20 ? 'text-rose-600 font-bold' : 'text-emerald-700'}">${p.current_stock} ${p.unit}</div></div></div>`).join('') : `<div class="p-2.5 text-xs text-slate-500">No matches</div>`;
+      box.classList.remove('hidden');
+    }
+
+    function selectProduct(rowId, pid) {
+      const p = getProductById(pid); const tr = document.getElementById(rowId);
+      tr.dataset.productId = p.id; tr.querySelector('.prod-search').value = `${p.sku_name} (${p.size_spec})`;
+      tr.querySelector('.price-input').value = p.default_rate;
+      tr.querySelector('.stock-cell').innerHTML = `<span class="${p.current_stock <= 20 ? 'text-rose-600 font-bold' : 'text-slate-700'}">${p.current_stock} ${p.unit}</span>`;
+      tr.querySelector('.suggestions-box').classList.add('hidden'); recalcRow(rowId);
+    }
+
+    document.addEventListener('click', (e) => { if (!e.target.classList.contains('prod-search')) document.querySelectorAll('.suggestions-box').forEach(b => b.classList.add('hidden')); });
+
+    function recalcRow(rowId) {
+      const tr = document.getElementById(rowId);
+      tr.querySelector('.line-total').textContent = ((parseFloat(tr.querySelector('.qty-input').value) || 0) * (parseFloat(tr.querySelector('.price-input').value) || 0)).toFixed(2);
+      recalcSaleTotals();
+    }
+
+    function recalcSaleTotals() {
+      let subtotal = 0; const warnings = [];
+      document.querySelectorAll('#sale-items-body tr').forEach(tr => {
+        if (!tr.dataset.productId) return;
+        const p = getProductById(tr.dataset.productId); const qty = parseFloat(tr.querySelector('.qty-input').value) || 0;
+        subtotal += qty * (parseFloat(tr.querySelector('.price-input').value) || 0);
+        if (p && p.current_stock - qty < 0) warnings.push(`${p.sku_name}: exceeds stock.`);
+      });
+      const warnBox = document.getElementById('stock-warning-banner');
+      warnBox.innerHTML = warnings.length ? `<strong>⚠ Stock Warning:</strong> ${warnings.join(' | ')}` : '';
+      warnBox.classList.toggle('hidden', !warnings.length);
+      const adv = (parseFloat(document.getElementById('adv-cash').value) || 0) + (parseFloat(document.getElementById('adv-upi').value) || 0) + (parseFloat(document.getElementById('adv-bank').value) || 0);
+      document.getElementById('sale-subtotal').textContent = subtotal.toFixed(2);
+      document.getElementById('sale-advance-total').textContent = adv.toFixed(2);
+      document.getElementById('advance-error').classList.toggle('hidden', !(adv > subtotal && subtotal > 0));
+      document.getElementById('sale-balance').textContent = Math.max(0, subtotal - adv).toFixed(2);
+      const st = getPaymentStatus(subtotal, adv);
+      const pill = document.getElementById('sale-status-pill');
+      pill.textContent = st;
+      pill.className = `inline-block mt-1 px-2 py-0.5 rounded text-xs font-bold ${st === 'Paid' ? 'bg-emerald-500 text-slate-950' : st === 'Partial' ? 'bg-amber-400 text-slate-950' : 'bg-rose-500 text-white'}`;
+    }
+
+    function saveSaleInvoice() {
+      if (!hasPermission('billing')) { showToast('Access restricted for your role.', true); return; }
+      const customer_name = document.getElementById('sale-customer').value.trim();
+      if (!customer_name) { showToast('Enter customer name.', true); return; }
+      const items = []; let subtotal = 0; const neg = [];
+      document.querySelectorAll('#sale-items-body tr').forEach(tr => {
+        const pid = tr.dataset.productId; const qty = parseFloat(tr.querySelector('.qty-input').value) || 0; const price = parseFloat(tr.querySelector('.price-input').value) || 0;
+        if (pid && qty > 0) { const p = getProductById(pid); subtotal += qty * price; if (p.current_stock - qty < 0) neg.push(p.sku_name); items.push({ product_id: pid, qty_sold: qty, unit_price: price, line_total: qty * price }); }
+      });
+      if (!items.length) { showToast('Select at least one product.', true); return; }
+      const advance_cash = parseFloat(document.getElementById('adv-cash').value) || 0;
+      const advance_upi = parseFloat(document.getElementById('adv-upi').value) || 0;
+      const advance_bank = parseFloat(document.getElementById('adv-bank').value) || 0;
+      const advance_paid = advance_cash + advance_upi + advance_bank;
+      if (advance_paid > subtotal) { showToast('Advance exceeds subtotal.', true); return; }
+      if (neg.length && !confirm(`Stock will go below 0 for: ${neg.join(', ')}. Save anyway?`)) return;
+      const saleId = `INV-${1001 + db.sales.length}`;
+      db.sales.unshift({
+        id: saleId, date: document.getElementById('sale-date').value || TODAY, customer_name,
+        customer_phone: document.getElementById('sale-phone').value.trim(), customer_type: document.getElementById('sale-customer-type').value,
+        sales_person: currentUser.name, subtotal, advance_cash, advance_upi, advance_bank, advance_paid,
+        balance_due: subtotal - advance_paid, payment_status: getPaymentStatus(subtotal, advance_paid)
+      });
+      items.forEach((it, i) => { db.sale_items.push({ id: `SI-${Date.now()}-${i}`, sale_id: saleId, ...it }); const p = getProductById(it.product_id); if (p) p.current_stock -= it.qty_sold; });
+      saveDB();
+      showToast(`Invoice ${saleId} saved!`);
+      document.getElementById('sale-customer').value = ''; document.getElementById('sale-phone').value = '';
+      document.getElementById('adv-cash').value = '0'; document.getElementById('adv-upi').value = '0'; document.getElementById('adv-bank').value = '0';
+      updateNextInvoiceBadge(); resetSaleLineRows(); renderRecentSales();
+    }
+
+    function openReturnForInvoice(saleId) { switchTab('returns'); document.getElementById('ret-invoice-select').value = saleId; loadReturnInvoice(); }
+
+    function renderRecentSales() {
+      const ft = document.getElementById('recent-type-filter')?.value || 'All';
+      const rows = db.sales.filter(s => ft === 'All' || s.customer_type === ft);
+      document.getElementById('recent-sales-body').innerHTML = rows.slice(0, 20).map(s => `
+        <tr class="hover:bg-slate-50"><td class="px-3 py-2 font-mono font-semibold">${s.id}</td><td class="px-3 py-2 text-slate-600">${s.date}</td><td class="px-3 py-2 font-medium">${s.customer_name}</td><td class="px-3 py-2">${customerTypeBadge(s.customer_type)}</td><td class="px-3 py-2 text-right font-mono">₹${s.subtotal.toFixed(2)}</td><td class="px-3 py-2 text-xs text-slate-600">${formatModes(s.advance_cash || 0, s.advance_upi || 0, s.advance_bank || 0)}</td><td class="px-3 py-2 text-right font-mono ${s.balance_due > 0 ? 'text-rose-600 font-bold' : 'text-slate-500'}">₹${s.balance_due.toFixed(2)}</td><td class="px-3 py-2 text-center">${statusBadge(s.payment_status)}</td><td class="px-3 py-2 text-center"><button onclick="openReturnForInvoice('${s.id}')" class="text-xs font-semibold text-rose-600 hover:underline">Return</button></td></tr>`).join('') || `<tr><td colspan="9" class="px-3 py-6 text-center text-slate-400">No invoices.</td></tr>`;
+    }
+
+    function renderReturnsTab() {
+      const sel = document.getElementById('ret-invoice-select'); const cur = sel.value;
+      sel.innerHTML = db.sales.map(s => `<option value="${s.id}">${s.id} — ${s.customer_name} (${s.date})</option>`).join('');
+      if (cur && getSaleById(cur)) sel.value = cur;
+      loadReturnInvoice(); renderReturnsLog();
+    }
+
+    function loadReturnInvoice() {
+      const sale = getSaleById(document.getElementById('ret-invoice-select').value); if (!sale) return;
+      const ref = getRefundedByMode(sale.id);
+      const avail = { cash: Math.max(0, (sale.advance_cash || 0) - ref.cash), upi: Math.max(0, (sale.advance_upi || 0) - ref.upi), bank: Math.max(0, (sale.advance_bank || 0) - ref.bank) };
+      document.getElementById('ret-channel-summary').innerHTML = `
+        <div class="rounded-xl border bg-slate-50 px-3 py-2.5 text-xs"><div class="font-bold">Cash</div><div class="font-mono font-bold text-emerald-700">Avail: ₹${avail.cash.toFixed(2)}</div></div>
+        <div class="rounded-xl border bg-slate-50 px-3 py-2.5 text-xs"><div class="font-bold">UPI</div><div class="font-mono font-bold text-purple-700">Avail: ₹${avail.upi.toFixed(2)}</div></div>
+        <div class="rounded-xl border bg-slate-50 px-3 py-2.5 text-xs"><div class="font-bold">Bank Transfer</div><div class="font-mono font-bold text-blue-700">Avail: ₹${avail.bank.toFixed(2)}</div></div>`;
+      ['cash', 'upi', 'bank'].forEach(m => { document.getElementById(`ref-max-${m}`).textContent = `Avail: ₹${avail[m].toFixed(2)}`; const inp = document.getElementById(`ref-${m}`); inp.dataset.max = avail[m]; inp.value = '0'; });
+      document.getElementById('ret-items-body').innerHTML = db.sale_items.filter(i => i.sale_id === sale.id).map(item => {
+        const p = getProductById(item.product_id); const maxR = Math.max(0, item.qty_sold - getReturnedQtyBySaleProduct(sale.id, item.product_id));
+        return `<tr data-product-id="${item.product_id}" data-price="${item.unit_price}" data-max="${maxR}"><td class="px-3 py-2 font-medium">${p ? p.sku_name : item.product_id}</td><td class="px-3 py-2 text-right font-mono">${item.qty_sold}</td><td class="px-3 py-2 text-right font-mono">₹${item.unit_price.toFixed(2)}</td><td class="px-3 py-2"><input type="number" min="0" max="${maxR}" step="1" value="0" oninput="recalcReturnTotals()" class="ret-qty w-24 rounded-lg border border-slate-300 px-2 py-1 text-sm font-mono" /></td><td class="px-3 py-2 text-right font-mono font-semibold ret-line-val">0.00</td></tr>`;
+      }).join('');
+      recalcReturnTotals();
+    }
+
+    function recalcReturnTotals() {
+      let itemsTotal = 0;
+      document.querySelectorAll('#ret-items-body tr').forEach(tr => {
+        const maxQ = parseFloat(tr.dataset.max) || 0; let q = parseFloat(tr.querySelector('.ret-qty').value) || 0;
+        if (q > maxQ) { q = maxQ; tr.querySelector('.ret-qty').value = maxQ; }
+        const val = q * (parseFloat(tr.dataset.price) || 0); tr.querySelector('.ret-line-val').textContent = val.toFixed(2); itemsTotal += val;
+      });
+      const rc = parseFloat(document.getElementById('ref-cash').value) || 0, ru = parseFloat(document.getElementById('ref-upi').value) || 0, rb = parseFloat(document.getElementById('ref-bank').value) || 0;
+      const tot = rc + ru + rb;
+      const errs = [];
+      if (rc > (parseFloat(document.getElementById('ref-cash').dataset.max) || 0)) errs.push('Cash exceeds available');
+      if (ru > (parseFloat(document.getElementById('ref-upi').dataset.max) || 0)) errs.push('UPI exceeds available');
+      if (rb > (parseFloat(document.getElementById('ref-bank').dataset.max) || 0)) errs.push('Bank exceeds available');
+      if (tot > itemsTotal && itemsTotal > 0) errs.push('Refund exceeds return value');
+      const errEl = document.getElementById('refund-error'); errEl.textContent = errs.join(' • '); errEl.classList.toggle('hidden', !errs.length);
+      document.getElementById('ret-items-total').textContent = itemsTotal.toFixed(2); document.getElementById('ret-refund-total').textContent = tot.toFixed(2);
+    }
+
+    function saveReturnRefund() {
+      if (!hasPermission('returns')) { showToast('Access restricted for your role.', true); return; }
+      const sale = getSaleById(document.getElementById('ret-invoice-select').value); if (!sale) return;
+      const returnedItems = []; let returnValue = 0;
+      document.querySelectorAll('#ret-items-body tr').forEach(tr => { const q = parseFloat(tr.querySelector('.ret-qty').value) || 0; if (q > 0) { const pr = parseFloat(tr.dataset.price) || 0; returnedItems.push({ product_id: tr.dataset.productId, qty_returned: q, unit_price: pr }); returnValue += q * pr; } });
+      if (!returnedItems.length) { showToast('Enter return qty.', true); return; }
+      const refund_cash = parseFloat(document.getElementById('ref-cash').value) || 0, refund_upi = parseFloat(document.getElementById('ref-upi').value) || 0, refund_bank = parseFloat(document.getElementById('ref-bank').value) || 0;
+      const refundTotal = refund_cash + refund_upi + refund_bank;
+      if (refund_cash > (parseFloat(document.getElementById('ref-cash').dataset.max) || 0) || refund_upi > (parseFloat(document.getElementById('ref-upi').dataset.max) || 0) || refund_bank > (parseFloat(document.getElementById('ref-bank').dataset.max) || 0) || refundTotal > returnValue) { showToast('Invalid refund amounts.', true); return; }
+      returnedItems.forEach(i => { const p = getProductById(i.product_id); if (p) p.current_stock += i.qty_returned; });
+      sale.balance_due = Math.max(0, sale.balance_due - Math.max(0, returnValue - refundTotal));
+      db.returns.unshift({ id: `RET-${1001 + db.returns.length}`, date: document.getElementById('ret-date').value || TODAY, sale_id: sale.id, customer_name: sale.customer_name, items: returnedItems, return_value: returnValue, refund_cash, refund_upi, refund_bank, refund_total: refundTotal, reason: document.getElementById('ret-reason').value.trim() || 'Customer return' });
+      saveDB(); document.getElementById('ret-reason').value = ''; showToast(`Return saved & ₹${refundTotal.toFixed(2)} refunded.`); loadReturnInvoice(); renderReturnsLog();
+    }
+
+    function renderReturnsLog() {
+      document.getElementById('returns-log-body').innerHTML = db.returns.map(r => `<tr class="hover:bg-slate-50"><td class="px-3 py-2 font-mono font-semibold">${r.id}</td><td class="px-3 py-2 text-slate-600">${r.date}</td><td class="px-3 py-2 font-mono">${r.sale_id}</td><td class="px-3 py-2 font-medium">${r.customer_name}</td><td class="px-3 py-2 text-right font-mono">₹${r.return_value.toFixed(2)}</td><td class="px-3 py-2 text-xs text-rose-700 font-medium">${formatModes(r.refund_cash, r.refund_upi, r.refund_bank)}</td><td class="px-3 py-2 text-slate-500">${r.reason}</td></tr>`).join('') || `<tr><td colspan="7" class="px-3 py-6 text-center text-slate-400">No returns yet.</td></tr>`;
+    }
+
+    function renderStorekeeper() {
+      document.getElementById('pur-by').value = currentUser.name;
+      document.getElementById('pur-product').innerHTML = db.products.map(p => `<option value="${p.id}">${p.sku_name} — ${p.size_spec} (Stock: ${p.current_stock} ${p.unit})</option>`).join('');
+      document.getElementById('purchase-log-body').innerHTML = db.purchases.map(pur => { const p = getProductById(pur.product_id); return `<tr class="hover:bg-slate-50"><td class="px-3 py-2 text-slate-600">${pur.date}</td><td class="px-3 py-2 font-medium">${pur.supplier}</td><td class="px-3 py-2">${p ? p.sku_name : pur.product_id}</td><td class="px-3 py-2 text-right font-mono font-bold text-emerald-700">+${pur.qty_added} ${p ? p.unit : ''}</td><td class="px-3 py-2 text-right font-mono">₹${Number(pur.unit_cost).toFixed(2)}</td><td class="px-3 py-2 text-slate-500">${pur.entered_by}</td></tr>`; }).join('') || `<tr><td colspan="6" class="px-3 py-6 text-center text-slate-400">No purchases.</td></tr>`;
+    }
+
+    function handleAddPurchase(e) {
+      e.preventDefault();
+      if (!hasPermission('storekeeper')) { showToast('Access restricted for your role.', true); return; }
+      const p = getProductById(document.getElementById('pur-product').value); if (!p) return;
+      const qty_added = parseFloat(document.getElementById('pur-qty').value); p.current_stock += qty_added;
+      db.purchases.unshift({ id: `PUR-${1001 + db.purchases.length}`, date: document.getElementById('pur-date').value, supplier: document.getElementById('pur-supplier').value.trim(), product_id: p.id, qty_added, unit_cost: parseFloat(document.getElementById('pur-cost').value), entered_by: currentUser.name });
+      saveDB(); showToast(`Added ${qty_added} ${p.unit} to ${p.sku_name}.`); e.target.reset(); document.getElementById('pur-date').value = TODAY; renderStorekeeper();
+    }
+
+    function handleAddProduct(e) {
+      e.preventDefault();
+      if (!hasPermission('storekeeper')) { showToast('Access restricted for your role.', true); return; }
+      db.products.push({ id: `P-${Date.now().toString().slice(-4)}`, sku_name: document.getElementById('prod-name').value.trim(), category: document.getElementById('prod-cat').value, unit: document.getElementById('prod-unit').value, size_spec: document.getElementById('prod-spec').value.trim(), default_rate: parseFloat(document.getElementById('prod-rate').value), current_stock: parseInt(document.getElementById('prod-stock').value, 10) || 0 });
+      saveDB(); showToast('Product added.'); e.target.reset(); renderStorekeeper();
+    }
+
+    function renderCatalog() {
+      const q = document.getElementById('catalog-search').value.trim().toLowerCase(), cat = document.getElementById('catalog-filter').value;
+      const rows = db.products.filter(p => (cat === 'All' || p.category === cat) && (!q || p.sku_name.toLowerCase().includes(q) || p.size_spec.toLowerCase().includes(q)));
+      document.getElementById('catalog-body').innerHTML = rows.map(p => `<tr class="hover:bg-slate-50"><td class="px-3 py-2.5 font-semibold">${p.sku_name}</td><td class="px-3 py-2.5"><span class="px-2 py-0.5 rounded bg-slate-100 text-xs">${p.category}</span></td><td class="px-3 py-2.5 text-slate-600">${p.size_spec}</td><td class="px-3 py-2.5 text-slate-600">${p.unit}</td><td class="px-3 py-2.5 text-right font-mono">₹${Number(p.default_rate).toFixed(2)}</td><td class="px-3 py-2.5 text-right font-mono font-bold ${p.current_stock <= 0 ? 'text-rose-600' : p.current_stock <= 20 ? 'text-amber-600' : 'text-emerald-700'}">${p.current_stock}</td></tr>`).join('') || `<tr><td colspan="6" class="px-3 py-6 text-center text-slate-400">No products.</td></tr>`;
+    }
+
+    function renderDailyReport() {
+      const date = document.getElementById('report-date').value || TODAY, tf = document.getElementById('report-type-filter').value;
+      const allDay = db.sales.filter(s => s.date === date), daySales = allDay.filter(s => tf === 'All' || s.customer_type === tf), dayRet = db.returns.filter(r => r.date === date);
+      const totalSales = daySales.reduce((a, s) => a + s.subtotal, 0), grossAdv = daySales.reduce((a, s) => a + s.advance_paid, 0), totalRef = dayRet.reduce((a, r) => a + (r.refund_total || 0), 0);
+      const dues = daySales.filter(s => s.balance_due > 0);
+      document.getElementById('rep-net-cash').textContent = (daySales.reduce((a, s) => a + (s.advance_cash || 0), 0) - dayRet.reduce((a, r) => a + (r.refund_cash || 0), 0)).toFixed(2);
+      document.getElementById('rep-net-upi').textContent = (daySales.reduce((a, s) => a + (s.advance_upi || 0), 0) - dayRet.reduce((a, r) => a + (r.refund_upi || 0), 0)).toFixed(2);
+      document.getElementById('rep-net-bank').textContent = (daySales.reduce((a, s) => a + (s.advance_bank || 0), 0) - dayRet.reduce((a, r) => a + (r.refund_bank || 0), 0)).toFixed(2);
+      const sumT = t => allDay.filter(s => s.customer_type === t).reduce((a, s) => a + s.subtotal, 0);
+      document.getElementById('rep-new-sales').textContent = sumT('New Customer').toFixed(2);
+      document.getElementById('rep-existing-sales').textContent = sumT('Existing Customer').toFixed(2);
+      document.getElementById('rep-wholesale-sales').textContent = sumT('Wholesale').toFixed(2);
+      document.getElementById('rep-total-sales').textContent = totalSales.toFixed(2);
+      document.getElementById('rep-total-advance').textContent = Math.max(0, grossAdv - totalRef).toFixed(2);
+      document.getElementById('rep-total-refunded').textContent = totalRef.toFixed(2);
+      document.getElementById('rep-total-dues').textContent = daySales.reduce((a, s) => a + s.balance_due, 0).toFixed(2);
+      document.getElementById('rep-count-sales').textContent = daySales.length; document.getElementById('rep-count-dues').textContent = dues.length;
+      document.getElementById('rep-dues-body').innerHTML = dues.map(s => `<tr class="hover:bg-slate-50"><td class="px-3 py-2 font-mono font-semibold">${s.id}</td><td class="px-3 py-2 font-medium">${s.customer_name}</td><td class="px-3 py-2">${customerTypeBadge(s.customer_type)}</td><td class="px-3 py-2 text-slate-600">${s.customer_phone || '—'}</td><td class="px-3 py-2 text-right font-mono">₹${s.subtotal.toFixed(2)}</td><td class="px-3 py-2 text-right font-mono text-emerald-700">₹${s.advance_paid.toFixed(2)}</td><td class="px-3 py-2 text-right font-mono font-bold text-rose-600">₹${s.balance_due.toFixed(2)}</td><td class="px-3 py-2 text-center">${statusBadge(s.payment_status)}</td></tr>`).join('') || `<tr><td colspan="8" class="px-3 py-6 text-center text-slate-400">No pending dues for ${date}.</td></tr>`;
+    }
+
+    function exportDailyReportCSV() {
+      const date = document.getElementById('report-date').value || TODAY, tf = document.getElementById('report-type-filter').value;
+      const rows = [['Invoice ID', 'Date', 'Customer Name', 'Customer Type', 'Phone', 'Sales Person', 'Subtotal', 'Cash', 'UPI', 'Bank Transfer', 'Total Advance', 'Balance Due', 'Status']];
+      db.sales.filter(s => s.date === date && (tf === 'All' || s.customer_type === tf)).forEach(s => rows.push([s.id, s.date, `"${s.customer_name}"`, `"${s.customer_type}"`, s.customer_phone, `"${s.sales_person}"`, s.subtotal, s.advance_cash || 0, s.advance_upi || 0, s.advance_bank || 0, s.advance_paid, s.balance_due, s.payment_status]));
+      downloadFile(rows.map(r => r.join(',')).join('\n'), `daily-report-${date}.csv`, 'text/csv');
+    }
+
+    function exportBackupJSON() { if (currentUser.role !== 'Admin') return; downloadFile(JSON.stringify(db, null, 2), `tilepipe-backup-${TODAY}.json`, 'application/json'); }
+    function importBackupJSON(e) {
+      if (currentUser.role !== 'Admin') return;
+      const f = e.target.files[0]; if (!f) return;
+      const r = new FileReader();
+      r.onload = ev => { try { const p = JSON.parse(ev.target.result); if (!p.products || !p.sales) throw 0; db = { ...getSeedData(), ...p }; saveDB(); showToast('Backup restored!'); enterApp(); } catch { showToast('Invalid JSON.', true); } };
+      r.readAsText(f);
+    }
+    function downloadFile(c, n, m) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([c], { type: m })); a.download = n; a.click(); }
+
+    const savedSessionId = sessionStorage.getItem(SESSION_KEY);
+    if (savedSessionId) {
+      const found = db.staff.find(u => u.id === savedSessionId && u.active);
+      if (found) { currentUser = found; enterApp(); }
+    }
+  </script>
+</body>
+</html>
