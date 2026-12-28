@@ -623,7 +623,11 @@ function TilePipeApp() {
     }
   }
 
-  if (!authReady || (sessionKey === 'OWNER' && ownerLoading) || (sessionKey !== 'OWNER' && sessionKey !== LOGGED_OUT_SENTINEL && staffLoading)) {
+  if (
+    !authReady ||
+    (sessionKey === 'OWNER' && ownerLoading) ||
+    (sessionKey !== 'OWNER' && sessionKey !== LOGGED_OUT_SENTINEL && staffLoading)
+  ) {
     return (
       <div className="min-h-screen bg-slate-950 text-slate-300 flex items-center justify-center p-6">
         <div className="text-sm font-medium">Loading ATR Billings workspace...</div>

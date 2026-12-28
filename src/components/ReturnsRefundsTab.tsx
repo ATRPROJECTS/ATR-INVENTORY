@@ -152,7 +152,7 @@ export function ReturnsRefundsTab({
         returnValue = roundMoney(returnValue + lineTotal);
         returnedItems.push({
           product_id: item.product_id,
-          sku_name: item.sku_name,
+          sku_name: item.sku_name.slice(0, 140),
           qty_returned: q,
           unit_price: item.unit_price,
           line_total: lineTotal,
@@ -211,7 +211,7 @@ export function ReturnsRefundsTab({
           tx.update(doc(db, 'products', it.product_id), {
             current_stock: roundMoney(curStock + it.qty_returned),
             updatedAt: now,
-            updatedBy: (profile.username || 'owner').trim() || 'owner',
+            updatedBy: (profile.username || 'owner').trim().slice(0, 64) || 'owner',
           });
         });
 
@@ -231,21 +231,22 @@ export function ReturnsRefundsTab({
           updatedAt: now,
         });
 
-        const resolvedCreatedBy = (profile.displayName || profile.username || 'Owner').trim() || 'Owner';
+        const resolvedCreatedBy =
+          (profile.displayName || profile.username || 'Owner').trim().slice(0, 80) || 'Owner';
 
         tx.set(retRef, {
           return_no: returnNo,
           date: returnDate || todayIST(),
           sale_id: selectedSale.id,
           invoice_no: selectedSale.invoice_no,
-          customer_name: selectedSale.customer_name,
+          customer_name: selectedSale.customer_name.slice(0, 120),
           items: returnedItems,
           return_value: returnValue,
           refund_cash: refundCash,
           refund_upi: refundUpi,
           refund_bank: refundBank,
           refund_total: refundTotal,
-          reason: reason.trim() || 'Customer return',
+          reason: (reason.trim() || 'Customer return').slice(0, 300),
           created_by: resolvedCreatedBy,
           uid: profile.uid || 'owner',
           createdAt: now,

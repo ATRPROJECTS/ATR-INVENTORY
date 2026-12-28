@@ -406,8 +406,8 @@ export function SalesBillingTab({
         calcSubtotal = roundMoney(calcSubtotal + lineTotal);
         lineItems.push({
           product_id: prod.id,
-          sku_name: prod.sku_name,
-          size_spec: prod.size_spec,
+          sku_name: prod.sku_name.slice(0, 140),
+          size_spec: prod.size_spec.slice(0, 100),
           unit: prod.unit,
           qty_sold: qty,
           unit_price: price,
@@ -475,16 +475,17 @@ export function SalesBillingTab({
           tx.update(doc(db, 'products', pid), {
             current_stock: nextStock,
             updatedAt: now,
-            updatedBy: (profile.username || 'owner').trim() || 'owner',
+            updatedBy: (profile.username || 'owner').trim().slice(0, 64) || 'owner',
           });
         });
 
-        const resolvedSalesPerson = (profile.displayName || profile.username || 'Owner').trim() || 'Owner';
+        const resolvedSalesPerson =
+          (profile.displayName || profile.username || 'Owner').trim().slice(0, 80) || 'Owner';
 
         tx.set(saleRef, {
           invoice_no: invoiceNo,
           date: saleDate || todayIST(),
-          customer_name: trimmedCustomer,
+          customer_name: trimmedCustomer.slice(0, 120),
           customer_phone: normalizePhoneWithCountryCode(customerPhone),
           customer_type: customerType,
           sales_person: resolvedSalesPerson,

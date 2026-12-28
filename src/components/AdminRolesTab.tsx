@@ -61,6 +61,7 @@ export function AdminRolesTab({ profile, ownerProfile, onNotify }: AdminRolesTab
         onNotify('error', extractFriendlyError(err, 'Could not load staff directory.'));
       },
     );
+
     return unsub;
   }, [onNotify]);
 
@@ -239,8 +240,8 @@ export function AdminRolesTab({ profile, ownerProfile, onNotify }: AdminRolesTab
     <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
       <h2 className="text-xl font-bold text-slate-900">Create Users &amp; Assign Roles</h2>
       <p className="text-xs text-slate-500 mt-0.5">
-        Only the <strong>Owner</strong> account uses Firebase Authentication. All other staff users
-        and their passwords are stored directly in the database and can be updated anytime.
+        Only the Owner account uses Firebase Authentication. All other staff users and their passwords
+        are stored directly in the database and can be updated anytime.
       </p>
 
       <form onSubmit={(e) => void handleAddStaff(e)} className="grid grid-cols-1 sm:grid-cols-5 gap-3 mt-4">
